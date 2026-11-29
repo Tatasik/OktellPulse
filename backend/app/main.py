@@ -10,8 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
-from .routers import auth, users
-
+from .routers import auth, users, employees
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -19,21 +18,23 @@ async def lifespan(app: FastAPI):
     yield
     await db.close()
 
-
 app = FastAPI(title="Oktell Pulse API", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
-# HTTP без TLS: минимум заголовков; unsafe-inline в CSP — временно,
-# после выноса JS фронтенда в модули ужесточим.
+# HTTP без TLS: минимум заголовков. JS вынесен во внешние файлы — script-src
+# только 'self'. Шрифты пока с CDN (следующий шаг — self-host, см. PROD_AUDIT).
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Content-Security-Policy":
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'unsafe-inline'; img-src 'self' data:",
+        "default-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "font-src 'self' https://cdn.jsdelivr.net; "
+        "script-src 'self'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'",
 }
-
 
 @app.middleware("http")
 async def headers_and_csrf(request: Request, call_next):
@@ -48,14 +49,13 @@ async def headers_and_csrf(request: Request, call_next):
         response.headers.setdefault(key, value)
     return response
 
-
 @app.get("/healthz")
 async def healthz():
     ok = await db.ping()
     return JSONResponse({"status": "ok" if ok else "db_error"},
                         status_code=200 if ok else 503)
 
-
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(employees.router)
 app.mount("/", StaticFiles(directory="static", html=True), name="static")

@@ -57,8 +57,11 @@ async def login(body: LoginIn, request: Request, response: Response):
 
     async with db.pool.acquire() as c:
         row = await c.fetchrow(
-            "SELECT id, login, full_name, role, active, password_hash "
-            "FROM users WHERE lower(login) = lower($1)",
+            "SELECT u.id, u.login, u.full_name, u.role, u.active, u.password_hash, "
+            "       u.employee_id, e.full_name AS employee_name "
+            "FROM users u "
+            "LEFT JOIN employees e ON e.id = u.employee_id "
+            "WHERE lower(u.login) = lower($1)",
             body.login.strip(),
         )
         ok = bool(row and row["active"]
@@ -96,8 +99,9 @@ async def login(body: LoginIn, request: Request, response: Response):
         max_age=int(ttl.total_seconds()), path="/",
     )
     return {"id": row["id"], "login": row["login"],
-            "full_name": row["full_name"], "role": row["role"]}
-
+        "full_name": row["full_name"], "role": row["role"],
+        "employee_id": row["employee_id"],
+        "employee_name": row["employee_name"] or row["full_name"]}
 
 @router.post("/logout")
 async def logout(request: Request, response: Response):
@@ -119,8 +123,23 @@ async def logout(request: Request, response: Response):
 
 @router.get("/me")
 async def me(user: dict = Depends(require_user)):
-    return user
-
+    async with db.pool.acquire() as c:
+        row = await c.fetchrow(
+            "SELECT u.id, u.login, u.full_name, u.role, u.employee_id, "
+            "       e.full_name AS employee_name "
+            "FROM users u "
+            "LEFT JOIN employees e ON e.id = u.employee_id "
+            "WHERE u.id = $1",
+            user["id"]
+        )
+    return {
+        "id": row["id"],
+        "login": row["login"],
+        "full_name": row["full_name"],
+        "role": row["role"],
+        "employee_id": row["employee_id"],
+        "employee_name": row["employee_name"] or row["full_name"]
+    }
 
 @router.post("/password")
 async def change_password(body: ChangePasswordIn, request: Request,

@@ -44,12 +44,12 @@ async def list_users(admin_user: dict = Depends(require_roles("admin"))):
     async with db.pool.acquire() as c:
         rows = await c.fetch(
             "SELECT u.id, u.login, u.full_name, u.role, u.active, "
-            "       u.created_at, u.last_login_at, e.full_name AS employee_name "
+            "       u.created_at, u.last_login_at, u.employee_id, "
+            "       e.full_name AS employee_name "
             "FROM users u LEFT JOIN employees e ON e.id = u.employee_id "
             "ORDER BY u.id"
         )
     return [dict(r) for r in rows]
-
 
 @router.post("/users", status_code=201)
 async def create_user(body: UserIn, request: Request,
@@ -66,22 +66,41 @@ async def create_user(body: UserIn, request: Request,
         raise HTTPException(status_code=400, detail="Пароль должен быть не короче 8 символов")
 
     async with db.pool.acquire() as c:
+        # Ищем или создаём сотрудника
+        emp_id = await c.fetchval(
+            "SELECT id FROM employees WHERE normalize_name($1) = normalized",
+            body.full_name.strip()
+        )
+        if not emp_id:
+            emp_id = await c.fetchval(
+                "INSERT INTO employees(full_name, normalized) "
+                "VALUES($1, normalize_name($1)) RETURNING id",
+                body.full_name.strip()
+            )
+        else:
+            # Проверяем, нет ли уже учётки у этого сотрудника
+            existing = await c.fetchval(
+                "SELECT id FROM users WHERE employee_id = $1", emp_id
+            )
+            if existing:
+                raise HTTPException(status_code=409, 
+                                    detail="У этого сотрудника уже есть учётная запись")
+        
         try:
             uid = await c.fetchval(
-                "INSERT INTO users(login, full_name, password_hash, role) "
-                "VALUES($1, $2, $3, $4) RETURNING id",
-                login, body.full_name.strip(), hash_password(body.password), body.role,
+                "INSERT INTO users(login, full_name, password_hash, role, employee_id) "
+                "VALUES($1, $2, $3, $4, $5) RETURNING id",
+                login, body.full_name.strip(), hash_password(body.password), 
+                body.role, emp_id
             )
         except UniqueViolationError:
             raise HTTPException(status_code=409, detail="Логин уже занят")
+        
         await db.audit(c, admin_user["id"], "user_create", "user", login,
                        f"Создан пользователь с ролью {body.role}",
                        request.client.host, request.headers.get("user-agent"))
-        await db.audit(c, admin_user["id"], "access_grant", "user", login,
-                       "Выдан логин и пароль",
-                       request.client.host, request.headers.get("user-agent"))
-    return {"id": uid, "login": login, "role": body.role}
-
+    
+    return {"id": uid, "login": login, "role": body.role, "employee_id": emp_id}
 
 @router.patch("/users/{user_id}")
 async def patch_user(user_id: int, body: UserPatch, request: Request,
@@ -91,7 +110,9 @@ async def patch_user(user_id: int, body: UserPatch, request: Request,
 
     async with db.pool.acquire() as c:
         row = await c.fetchrow(
-            "SELECT id, login, full_name, role, active FROM users WHERE id = $1", user_id)
+            "SELECT id, login, full_name, role, active, employee_id FROM users WHERE id = $1", 
+            user_id
+        )
         if row is None:
             raise HTTPException(status_code=404, detail="Пользователь не найден")
 
@@ -106,33 +127,53 @@ async def patch_user(user_id: int, body: UserPatch, request: Request,
         changes: list[str] = []
         sets: list[str] = []
         args: list = []
+        
         if body.full_name is not None and body.full_name.strip() != row["full_name"]:
+            # Проверяем, не занята ли учётка другим сотрудником с таким ФИО
+            conflict = await c.fetchval(
+                "SELECT id FROM users WHERE id != $1 AND employee_id IN "
+                "(SELECT id FROM employees WHERE normalize_name($2) = normalized)",
+                user_id, body.full_name.strip()
+            )
+            if conflict:
+                raise HTTPException(status_code=409,
+                                    detail="Учётка с таким ФИО уже существует")
+            
             sets.append("full_name = $" + str(len(args) + 1))
             args.append(body.full_name.strip())
             changes.append("ФИО")
+            
+            # Обновляем employee_id через триггер (он сработает автоматически)
+        
         if body.role is not None and body.role != row["role"]:
             sets.append("role = $" + str(len(args) + 1))
             args.append(body.role)
             changes.append(f"роль → {body.role}")
+        
         if body.active is not None and body.active != row["active"]:
             sets.append("active = $" + str(len(args) + 1))
             args.append(body.active)
             changes.append("активность")
+        
         if not sets:
             return {"ok": True, "changed": []}
+        
         args.append(user_id)
         await c.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = $" + str(len(args)),
                         *args)
+        
         # При отключении учётной записи завершаем её сессии
         if body.active is False:
             await c.execute(
                 "UPDATE sessions SET revoked_at = now() "
-                "WHERE user_id = $1 AND revoked_at IS NULL", user_id)
+                "WHERE user_id = $1 AND revoked_at IS NULL", user_id
+            )
+        
         await db.audit(c, admin_user["id"], "user_update", "user", row["login"],
                        "Изменено: " + ", ".join(changes),
                        request.client.host, request.headers.get("user-agent"))
+    
     return {"ok": True, "changed": changes}
-
 
 @router.post("/users/{user_id}/password")
 async def reset_password(user_id: int, body: ResetPasswordIn, request: Request,
