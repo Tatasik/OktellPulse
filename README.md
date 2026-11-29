@@ -11,7 +11,7 @@
   |
   v
 Docker: приложение (FastAPI)
-  +-- статика фронтенда (переработанный index.html)
+  +-- статика фронтенда
   +-- REST API /api/v1 (авторизация, импорт, данные, аудит)
         |
         +-- PostgreSQL 19 (уже установлен на хосте)
@@ -21,43 +21,62 @@ Docker: приложение (FastAPI)
 
 - работа в локальной сети, **HTTP без TLS** (пока); доступ через рабочий VPN, наружу не публикуем;
 - развёртывание в **Docker** — перенос на другой сервер = `git clone` + `docker compose up`;
-- PostgreSQL уже стоит на хосте — приложение подключается к нему через `host.docker.internal`; для переносимости предусмотрен профиль `bundled-db` (свой PG в контейнере);
+- PostgreSQL на хосте, приложение подключается через `host.docker.internal`; для переносимости предусмотрен профиль `bundled-db`;
 - хранение данных **не более 1 года** — регулярная очистка;
 - экспорт пока ручной (CSV), архитектура оставляет место для автоматизации.
 
 ## Структура репозитория
 
 ```text
-PROD_AUDIT.md       — аудит прототипа и обоснование переделок (исходная точка)
-docs/DEPLOY.md      — решения по развёртыванию, эксплуатация, бэкапы
-docs/schema.sql     — черновик схемы PostgreSQL (на обсуждение)
-docker-compose.yml  — черновик компоуза (app + опциональный bundled-db)
-backend/            — FastAPI-приложение (этап 2, будет добавлено)
-frontend/           — фронтенд, переработанный под API (этап 3+)
+PROD_AUDIT.md             — аудит прототипа и обоснование переделок
+docs/DEPLOY.md            — развёртывание, настройка PG, эксплуатация, бэкапы
+docs/schema.sql           — схема PostgreSQL (документ для обзора)
+docker-compose.yml        — app + опциональный bundled-db
+backend/                  — FastAPI-приложение (этап 2)
+  app/main.py             — точка входа: security headers, CSRF, /healthz
+  app/config.py           — конфигурация из env
+  app/db.py               — пул asyncpg, init схемы, первый админ, аудит
+  app/security.py         — Argon2id
+  app/deps.py             — текущий пользователь по cookie, RBAC
+  app/routers/auth.py     — login/logout/me/смена пароля, rate limit
+  app/routers/users.py    — управление пользователями (admin), журнал аудита
+  app/schema.sql          — runtime-копия схемы (применяется при первом старте)
+  static/index.html       — тестовая страница входа
+frontend/                 — переработка прототипа под API (этап 4+)
 ```
 
-## Этапы работ
+## Что уже работает (этап 2 — серверная авторизация)
 
-Полное обоснование — в [PROD_AUDIT.md](PROD_AUDIT.md), краткий план:
+- инициализация схемы БД при первом старте, создание первого администратора из `FIRST_ADMIN_PASSWORD`;
+- `POST /api/v1/auth/login` — Argon2id, HttpOnly-cookie, сессия 8 ч / 30 дней («запомнить»), rate limit 5 неудач → 30 с блокировки;
+- `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, `POST /api/v1/auth/password` (смена своего пароля);
+- `GET/POST/PATCH/DELETE /api/v1/users...` — управление пользователями, только admin; защита последнего активного администратора;
+- `GET /api/v1/audit` — журнал аудита (append-only на уровне БД: UPDATE/DELETE запрещены триггером);
+- аудит входов/выходов/действий с IP и user-agent;
+- CSRF-защита (заголовок `X-Requested-With` на мутациях), security-заголовки, `/healthz`.
 
-1. **Каркас и схема БД** — этот этап: репозиторий, схема, компоуз.
-2. **Серверная авторизация** — FastAPI, Argon2id, сессии, RBAC-мидлварь, аудит входов.
-3. **Данные и импорт** — таблицы отчётов/событий, импорт CSV как задание с дедупликацией и валидацией.
-4. **Маскирование и аудит** — серверная маска номеров, раскрытие с фиксацией в журнале.
-5. **Детектор и дашборды на сервере** — перенос правил, агрегаты, пагинация.
-6. **Эксплуатация** — тесты, healthcheck, бэкапы, мониторинг, инструкция.
+Планируемые этапы: 3 — импорт CSV и данные; 4 — маскирование номеров; 5 — детектор и дашборды; 6 — эксплуатация (тесты, retention-очистка, мониторинг).
 
-## Workflow разработки и доставки на сервер
+## Запуск на сервере
 
 ```bash
-# на сервере (однократно)
-git clone https://github.com/Tatasik/OktellPulse.git /opt/oktell-pulse
-cd /opt/oktell-pulse && cp .env.example .env  # задать PG_PASSWORD
+# однократно
+git clone https://github.com/Tatasik/OktellPulse.git /opt/OktellPulse
+cd /opt/OktellPulse
+cp .env.example .env && nano .env   # задать PG_PASSWORD и FIRST_ADMIN_PASSWORD
+docker compose up -d --build
 
-# обновление версии
-git pull && docker compose up -d --build
+# проверка
+curl -s http://localhost:8090/healthz
+# → {"status":"ok"}
 ```
 
-## Демо-доступы прототипа
+Затем открыть `http://<ip-сервера>:8090`, войти под `admin` с паролем из `FIRST_ADMIN_PASSWORD` **и сменить его** (эндпоинт `/api/v1/auth/password`, смена его же завершает прочие сессии).
 
-В проде не переносятся. Учётные записи создаёт администратор через админ-панель; первый админ — из переменных окружения при первой инициализации БД.
+Обновление версии: `git pull && docker compose up -d --build`.
+
+## Workflow разработки
+
+- изменения через PR/коммиты в `main`; на сервере — только `git pull`;
+- секреты только в `.env` на сервере, в git не попадают;
+- схема БД: правки в `docs/schema.sql` + синхронная правка `backend/app/schema.sql` (с этапа 3 переходим на Alembic-миграции).

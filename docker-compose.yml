@@ -1,7 +1,7 @@
-# Черновик для обсуждения (этап 1).
-# PostgreSQL 19 уже установлен на хосте — приложение подключается к нему через
-# host.docker.internal (см. docs/DEPLOY.md). Для переносимости предусмотрен
-# профиль bundled-db: docker compose --profile bundled-db up -d
+# Этап 2: backend на FastAPI. PostgreSQL 19 уже установлен на хосте — приложение
+# подключается к нему через host.docker.internal (см. docs/DEPLOY.md).
+# Для переносимости предусмотрен профиль bundled-db:
+#   docker compose --profile bundled-db up -d
 
 services:
   app:
@@ -21,7 +21,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8090/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request as u,sys;sys.exit(0 if u.urlopen('http://127.0.0.1:8090/healthz',timeout=5).status<500 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
