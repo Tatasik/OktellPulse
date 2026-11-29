@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Секреты и локальные конфиги
+.env
+.env.local
+*.local
+
+# Node / сборка фронтенда
+node_modules/
+dist/
+
+# Прочее
+pgdata/
+*.log
+.DS_Store
+.idea/
+.vscode/

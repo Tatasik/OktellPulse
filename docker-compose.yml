@@ -1,0 +1,45 @@
+# Черновик для обсуждения (этап 1).
+# PostgreSQL 19 уже установлен на хосте — приложение подключается к нему через
+# host.docker.internal (см. docs/DEPLOY.md). Для переносимости предусмотрен
+# профиль bundled-db: docker compose --profile bundled-db up -d
+
+services:
+  app:
+    build: ./backend
+    container_name: oktell-pulse
+    restart: unless-stopped
+    ports:
+      - "8090:8090"          # доступ из локалки: http://<ip-сервера>:8090
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://oktell_pulse:${PG_PASSWORD}@host.docker.internal:5432/oktell_pulse
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD}
+      SESSION_TTL_HOURS: 8
+      SESSION_TTL_REMEMBER_DAYS: 30
+      MAX_UPLOAD_MB: 50
+      RETENTION_DAYS: 365
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8090/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Опциональный собственный PostgreSQL — если захотите переносить проект
+  # на другой сервер одной командой, не завися от PG хоста.
+  db:
+    image: postgres:19-alpine
+    profiles: ["bundled-db"]
+    container_name: oktell-pulse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oktell_pulse
+      POSTGRES_USER: oktell_pulse
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # порт наружу не публикуем — БД доступна только внутри compose-сети
+
+volumes:
+  pgdata:
