@@ -12,7 +12,7 @@ async def init() -> None:
     global pool
     pool = await asyncpg.create_pool(config.PG_DSN, min_size=1, max_size=5)
     await _init_schema()
-    await apply_schema_v2()
+    await _apply_migrations()
     await _ensure_first_admin()
 
 
@@ -30,12 +30,21 @@ async def ping() -> bool:
 
 
 async def _init_schema() -> None:
-    """Схема применяется один раз: ориентируемся на наличие таблицы users."""
+    """Базовая схема применяется один раз: ориентируемся на наличие таблицы users."""
     async with pool.acquire() as c:
         if await c.fetchval("SELECT to_regclass('public.users')") is not None:
             return
         sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
         await c.execute(sql)
+
+
+async def _apply_migrations() -> None:
+    """Идемпотентные миграции schema_v*.sql — применяются при каждом старте."""
+    here = Path(__file__).parent
+    for path in sorted(here.glob("schema_v*.sql")):
+        sql = path.read_text(encoding="utf-8")
+        async with pool.acquire() as c:
+            await c.execute(sql)
 
 
 async def _ensure_first_admin() -> None:
@@ -65,14 +74,3 @@ async def audit(c, actor_id, action, target_type=None, target_id=None,
         str(target_id) if target_id is not None else None,
         detail, ip, ua,
     )
-
-async def apply_schema_v2() -> None:
-    """Применяет миграцию v2 (связь users ↔ employees)."""
-    async with pool.acquire() as c:
-        # Проверяем, есть ли уже функция normalize_name
-        has_func = await c.fetchval(
-            "SELECT EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'normalize_name')"
-        )
-        if not has_func:
-            sql = (Path(__file__).parent / "schema_v2.sql").read_text(encoding="utf-8")
-            await c.execute(sql)

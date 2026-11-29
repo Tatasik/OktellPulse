@@ -1,0 +1,329 @@
+"""Этап 3 (A2): чтение серверных данных.
+
+/data      — снапшот за период в формате фронтенда (дашборды, детектор, кабинет)
+/data/bounds — границы доступных данных
+/calls     — реестр с серверными фильтрами, сортировкой и пагинацией
+
+Время отдаётся в TZ проекта без offset (naive ISO): отчёты Oktell содержат
+локальное время КЦ, и все клиенты должны видеть одинаковые часы и дни.
+Номера маскируются на сервере; полный номер — только admin/manager + аудит.
+"""
+from datetime import date, datetime, time
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from .. import db
+from ..csv_import import TZ
+from ..deps import require_user
+
+router = APIRouter(prefix="/api/v1", tags=["data"])
+
+TZKEY = str(TZ)
+MAX_SNAPSHOT = 100_000
+MAX_PAGE = 500
+
+SORT_MAP = {
+    "t": "c.event_ts",
+    "emp": "e.full_name",
+    "proj": "c.project",
+    "task": "c.task",
+    "res": "c.result",
+    "rea": "c.reaction_sec",
+}
+
+
+def _naive(dt: datetime) -> str:
+    """timestamptz → локальное время проекта без offset."""
+    return dt.astimezone(TZ).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def _mask(phone: str) -> str:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) >= 4:
+        return "*" * (len(digits) - 4) + digits[-4:]
+    return digits or "—"
+
+
+def _phone(raw: str, full: bool) -> str:
+    return (raw or "—") if full else _mask(raw)
+
+
+async def _bounds(c):
+    row = await c.fetchrow(
+        "SELECT min(d) AS a, max(d) AS b FROM ("
+        "  SELECT (event_ts AT TIME ZONE $1)::date AS d FROM calls"
+        "  UNION ALL SELECT day FROM hourly_stats"
+        "  UNION ALL SELECT day FROM ops_daily"
+        "  UNION ALL SELECT (event_ts AT TIME ZONE $1)::date FROM status_log"
+        ") t", TZKEY)
+    a, b = row["a"], row["b"]
+    if a is None:
+        today = datetime.now(TZ).date()
+        return today, today
+    return a, b
+
+
+def _parse_day(s: str | None, label: str) -> date | None:
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        raise HTTPException(400, f"{label}: ожидается дата YYYY-MM-DD")
+
+
+def _range(d_from: date, d_to: date):
+    return (datetime.combine(d_from, time.min, tzinfo=TZ),
+            datetime.combine(d_to, time.max, tzinfo=TZ))
+
+
+async def _operator_employee(c, user):
+    """Для оператора — его employee_id (или None, если учётка не привязана)."""
+    if user["role"] != "operator":
+        return None
+    return await c.fetchval("SELECT employee_id FROM users WHERE id = $1", user["id"])
+
+
+def _check_unmask(user, unmask: int) -> bool:
+    if not unmask:
+        return False
+    if user["role"] not in ("admin", "manager"):
+        raise HTTPException(403, "Полные номера доступны руководителю и администратору")
+    return True
+
+
+@router.get("/data/bounds")
+async def data_bounds(user: dict = Depends(require_user)):
+    async with db.pool.acquire() as c:
+        a, b = await _bounds(c)
+    return {"min": a.isoformat(), "max": b.isoformat(), "tz": TZKEY}
+
+
+@router.get("/data")
+async def snapshot(request: Request,
+                   from_: str | None = Query(None, alias="from"),
+                   to: str | None = None,
+                   unmask: int = 0,
+                   user: dict = Depends(require_user)):
+    full = _check_unmask(user, unmask)
+    async with db.pool.acquire() as c:
+        bmin, bmax = await _bounds(c)
+        d_from = _parse_day(from_, "from") or bmin
+        d_to = _parse_day(to, "to") or bmax
+        if d_from > d_to:
+            d_from, d_to = d_to, d_from
+        a, b = _range(d_from, d_to)
+        op_emp = await _operator_employee(c, user)
+
+        if user["role"] == "operator" and op_emp is None:
+            return {"bounds": {"min": bmin.isoformat(), "max": bmax.isoformat()},
+                    "from": d_from.isoformat(), "to": d_to.isoformat(),
+                    "reports": [], "calls": [], "hourly": [], "ops": [], "status": [],
+                    "employees": [], "truncated": False,
+                    "note": "Учётная запись не привязана к сотруднику — данных нет"}
+
+        # --- события ---
+        args = [a, b]
+        cond = "c.event_ts >= $1 AND c.event_ts <= $2"
+        if op_emp is not None:
+            args.append(op_emp)
+            cond += f" AND c.employee_id = ${len(args)}"
+        args.append(MAX_SNAPSHOT + 1)
+        calls = await c.fetch(
+            "SELECT c.id, c.report_id, c.event_ts, c.phone, e.full_name AS emp, "
+            "       c.project, c.task, c.result, c.reaction_sec, c.source "
+            "FROM calls c LEFT JOIN employees e ON e.id = c.employee_id "
+            f"WHERE {cond} ORDER BY c.event_ts, c.id LIMIT ${len(args)}", *args)
+        truncated = len(calls) > MAX_SNAPSHOT
+        calls = calls[:MAX_SNAPSHOT]
+
+        # --- почасовая ---
+        hourly = await c.fetch(
+            "SELECT id, report_id, day, interval, total, served, lost "
+            "FROM hourly_stats WHERE day >= $1 AND day <= $2 ORDER BY day, interval",
+            d_from, d_to)
+
+        # --- работа операторов ---
+        args = [d_from, d_to]
+        cond = "o.day >= $1 AND o.day <= $2"
+        if op_emp is not None:
+            args.append(op_emp)
+            cond += f" AND o.employee_id = ${len(args)}"
+        ops = await c.fetch(
+            "SELECT o.id, o.report_id, o.day, e.full_name AS name, o.sys_sec, o.break_sec, "
+            "       o.inbound_sec, o.outbound_sec, o.talk_sec, o.utilization, o.out_sec "
+            "FROM ops_daily o LEFT JOIN employees e ON e.id = o.employee_id "
+            f"WHERE {cond} ORDER BY o.day, e.full_name", *args)
+
+        # --- статусы ---
+        args = [a, b]
+        cond = "s.event_ts >= $1 AND s.event_ts <= $2"
+        if op_emp is not None:
+            args.append(op_emp)
+            cond += f" AND s.employee_id = ${len(args)}"
+        status = await c.fetch(
+            "SELECT s.id, s.report_id, s.event_ts, e.full_name AS name, s.status, s.prev_status_min "
+            "FROM status_log s LEFT JOIN employees e ON e.id = s.employee_id "
+            f"WHERE {cond} ORDER BY s.event_ts", *args)
+
+        # --- отчёты и справочник ---
+        reports = await c.fetch(
+            "SELECT id, type, filename, period_from, period_to, row_count, uploaded_at "
+            "FROM reports ORDER BY uploaded_at DESC, id DESC")
+        if op_emp is not None:
+            employees = await c.fetch(
+                "SELECT e.id, e.full_name, e.excluded, coalesce(u.role,'operator') AS role "
+                "FROM employees e LEFT JOIN users u ON u.employee_id = e.id "
+                "WHERE e.id = $1", op_emp)
+        else:
+            employees = await c.fetch(
+                "SELECT e.id, e.full_name, e.excluded, coalesce(u.role,'operator') AS role "
+                "FROM employees e LEFT JOIN users u ON u.employee_id = e.id "
+                "ORDER BY e.full_name")
+
+        if full and calls:
+            await db.audit(c, user["id"], "mask_off", "calls", None,
+                           f"Просмотр полных номеров: {len(calls)} записей за "
+                           f"{d_from.isoformat()}–{d_to.isoformat()}",
+                           request.client.host, request.headers.get("user-agent"))
+
+    return {
+        "bounds": {"min": bmin.isoformat(), "max": bmax.isoformat()},
+        "from": d_from.isoformat(), "to": d_to.isoformat(), "tz": TZKEY,
+        "truncated": truncated, "unmasked": full,
+        "calls": [{
+            "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
+            "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
+            "proj": r["project"] or "—", "task": r["task"] or "—",
+            "res": r["result"], "rea": r["reaction_sec"] or 0, "src": r["source"],
+        } for r in calls],
+        "hourly": [{
+            "id": r["id"], "rid": r["report_id"], "day": r["day"].isoformat(),
+            "range": r["interval"], "total": r["total"], "served": r["served"], "lost": r["lost"],
+        } for r in hourly],
+        "ops": [{
+            "id": r["id"], "rid": r["report_id"], "day": r["day"].isoformat(),
+            "name": r["name"] or "—", "sys": r["sys_sec"], "brk": r["break_sec"],
+            "inb": r["inbound_sec"], "outb": r["outbound_sec"], "talk": r["talk_sec"],
+            "util": r["utilization"] or 0, "out": r["out_sec"],
+        } for r in ops],
+        "status": [{
+            "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
+            "name": r["name"] or "—", "st": r["status"], "prev": r["prev_status_min"] or 0,
+        } for r in status],
+        "reports": [{
+            "id": r["id"], "name": r["filename"], "type": r["type"],
+            "up": _naive(r["uploaded_at"]),
+            "from": r["period_from"].isoformat() if r["period_from"] else None,
+            "to": r["period_to"].isoformat() if r["period_to"] else None,
+            "rows": r["row_count"], "seed": False,
+        } for r in reports],
+        "employees": [{
+            "id": r["id"], "name": r["full_name"], "role": r["role"], "excluded": r["excluded"],
+        } for r in employees],
+    }
+
+
+@router.get("/calls")
+async def calls_list(request: Request,
+                     from_: str | None = Query(None, alias="from"),
+                     to: str | None = None,
+                     day: str | None = None,
+                     report: int | None = None,
+                     emp: str | None = None,
+                     proj: str | None = None,
+                     res: list[str] | None = Query(None),
+                     q: str | None = None,
+                     sort: str = "t",
+                     dir: int = -1,
+                     limit: int = 25,
+                     offset: int = 0,
+                     exclude: int = 0,
+                     unmask: int = 0,
+                     user: dict = Depends(require_user)):
+    full = _check_unmask(user, unmask)
+    if user["role"] != "operator" and not is_staff(user):
+        raise HTTPException(403, "Реестр доступен руководителю и администратору")
+
+    limit = max(1, min(limit, MAX_PAGE))
+    offset = max(0, offset)
+    order = SORT_MAP.get(sort, "c.event_ts")
+    direction = "ASC" if dir > 0 else "DESC"
+
+    async with db.pool.acquire() as c:
+        bmin, bmax = await _bounds(c)
+        op_emp = await _operator_employee(c, user)
+        if user["role"] == "operator" and op_emp is None:
+            return {"total": 0, "items": [], "limit": limit, "offset": offset}
+
+        conds, args = [], []
+        d_day = _parse_day(day, "day")
+        if report is not None:
+            args.append(report)
+            conds.append(f"c.report_id = ${len(args)}")
+        elif d_day is not None:
+            args.append(TZKEY)
+            tz_i = len(args)
+            args.append(d_day)
+            conds.append(f"(c.event_ts AT TIME ZONE ${tz_i})::date = ${len(args)}")
+        else:
+            d_from = _parse_day(from_, "from") or bmin
+            d_to = _parse_day(to, "to") or bmax
+            if d_from > d_to:
+                d_from, d_to = d_to, d_from
+            a, b = _range(d_from, d_to)
+            args.extend([a, b])
+            conds.append(f"c.event_ts >= ${len(args)-1} AND c.event_ts <= ${len(args)}")
+
+        if op_emp is not None:
+            args.append(op_emp)
+            conds.append(f"c.employee_id = ${len(args)}")
+        elif emp:
+            args.append(emp)
+            conds.append(f"e.full_name = ${len(args)}")
+        if proj:
+            args.append(proj)
+            conds.append(f"c.project = ${len(args)}")
+        if res:
+            args.append(res)
+            conds.append(f"c.result = ANY(${len(args)}::text[])")
+        if exclude:
+            conds.append("NOT coalesce(e.excluded, false)")
+        if q and q.strip():
+            args.append("%" + q.strip() + "%")
+            i = len(args)
+            conds.append(f"(e.full_name ILIKE ${i} OR c.project ILIKE ${i} "
+                         f"OR c.task ILIKE ${i} OR c.result ILIKE ${i} OR c.phone ILIKE ${i})")
+
+        where = " AND ".join(conds) if conds else "TRUE"
+        join = "LEFT JOIN employees e ON e.id = c.employee_id"
+        total = await c.fetchval(f"SELECT count(*) FROM calls c {join} WHERE {where}", *args)
+
+        args.append(limit)
+        lim_i = len(args)
+        args.append(offset)
+        off_i = len(args)
+        rows = await c.fetch(
+            "SELECT c.id, c.report_id, c.event_ts, c.phone, e.full_name AS emp, "
+            "       c.project, c.task, c.result, c.reaction_sec, c.source "
+            f"FROM calls c {join} WHERE {where} "
+            f"ORDER BY {order} {direction}, c.id DESC LIMIT ${lim_i} OFFSET ${off_i}", *args)
+
+        if full and rows:
+            await db.audit(c, user["id"], "mask_off", "calls", None,
+                           f"Реестр: просмотр полных номеров, {len(rows)} из {total}",
+                           request.client.host, request.headers.get("user-agent"))
+
+    return {
+        "total": total, "limit": limit, "offset": offset, "unmasked": full,
+        "items": [{
+            "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
+            "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
+            "proj": r["project"] or "—", "task": r["task"] or "—",
+            "res": r["result"], "rea": r["reaction_sec"] or 0, "src": r["source"],
+        } for r in rows],
+    }
+
+
+def is_staff(user) -> bool:
+    return user["role"] in ("admin", "manager")

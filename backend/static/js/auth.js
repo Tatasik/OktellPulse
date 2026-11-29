@@ -44,7 +44,7 @@ const meName=()=>S.ui.preview||(me()?me().name:'');
 const isStaff=()=>{const u=me();return !!u&&(u.role==='admin'||u.role==='manager');};
 const isAdmin=()=>{const u=me();return !!u&&u.role==='admin';};
 const showFull=()=>!!S.ui.unmask&&isStaff()&&!S.ui.preview;
-const phoneView=p=>showFull()?String(p==null||p===''?'—':p):maskPhone(p);
+const phoneView=p=>{const s=String(p==null||p===''?'—':p);return (window.SRV_MASKED||showFull())?s:maskPhone(s);};
 const ROLE={admin:{n:'Администратор',c:'#ffd166',ic:'shield'},manager:{n:'Руководитель',c:'#4d7dff',ic:'users'},operator:{n:'Оператор',c:'#19c8ff',ic:'user'}};
 const roleBadge=r=>{const m=ROLE[r]||ROLE.operator;return '<span class="role-badge" style="--rb:'+m.c+'">'+ico(m.ic,12)+m.n+'</span>';};
 const accessChip=u=>u.active?'<span class="acc-chip ok">'+ico('check',12)+'Активен</span>':'<span class="acc-chip off">'+ico('lock',12)+'Отключён</span>';
