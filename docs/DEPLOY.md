@@ -51,6 +51,8 @@ CREATE DATABASE oktell_pulse OWNER oktell_pulse;
 
 Больше ничего выдавать не нужно: владелец базы получает все права внутри неё и не является суперпользователем кластера.
 
+Важно: SQL-команды вводятся внутри psql (приглашение `postgres=#`), а не в bash. `\q` — выход в shell.
+
 ### Шаг 3. Узнать пути конфигурационных файлов
 
 ```bash
@@ -114,6 +116,26 @@ docker run --rm --add-host host.docker.internal:host-gateway \
 ```
 
 Если вернулось `1` — контейнер видит базу, подготовка завершена. Дальше остаётся склонировать репозиторий, создать `.env` из `.env.example` и дождаться этапа 2 (бэкенд).
+
+## Troubleshooting: предупреждение о версии правила сортировки (collation version)
+
+Симптом: при входе в psql — `ПРЕДУПРЕЖДЕНИЕ: несовпадение версии для правила сортировки`, а `CREATE DATABASE` падает с ошибкой про базу-шаблон `template1`.
+
+Причина: системная библиотека glibc обновилась (например, 2.35 → 2.39 после apt upgrade), а PostgreSQL помнит, с какой версией сортировки созданы базы. Текстовая сортировка может измениться, поэтому PG просит пересобрать зависимые объекты и подтвердить новую версию. До подтверждения создание новых баз из шаблона блокируется.
+
+Лечение (REINDEX мгновенный, пока баз мало):
+
+```bash
+sudo -u postgres psql -d template1 -c "REINDEX DATABASE template1;"
+sudo -u postgres psql -d template1 -c "ALTER DATABASE template1 REFRESH COLLATION VERSION;"
+
+sudo -u postgres psql -d postgres -c "REINDEX DATABASE postgres;"
+sudo -u postgres psql -d postgres -c "ALTER DATABASE postgres REFRESH COLLATION VERSION;"
+```
+
+Затем `sudo -u postgres psql -c "\l"` — если у других баз при подключении то же предупреждение, повторить пару `REINDEX DATABASE имя;` + `ALTER DATABASE имя REFRESH COLLATION VERSION;` для каждой (REINDEX выполняется изнутри соответствующей базы).
+
+После этого `CREATE DATABASE` работает как обычно.
 
 ## Запуск / обновление
 
