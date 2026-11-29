@@ -20,26 +20,100 @@
 
 ```text
 сервер (Ubuntu, LAN IP 192.168.x.x)
-├── PostgreSQL 19 (хост, порт 5432, слушает localhost + docker-подсеть)
+├── PostgreSQL 19 (хост, порт 5432)
 └── Docker
     └── oktell-pulse (FastAPI + статика, порт 8090)
 
-dоступ: сотрудники → VPN → http://<ip-сервера>:8090
+доступ: сотрудники → VPN → http://<ip-сервера>:8090
 ```
 
-## Подготовка PostgreSQL на хосте
+## Пошаговая настройка PostgreSQL на сервере
+
+### Шаг 1. Сгенерировать пароль БД
+
+```bash
+openssl rand -base64 24
+```
+
+Сохраните значение — оно пойдёт в `.env` (переменная `PG_PASSWORD`) и в шаг 2. В git не коммитить.
+
+### Шаг 2. Создать пользователя и базу
+
+```bash
+sudo -u postgres psql
+```
 
 ```sql
--- под psql от postgres
-CREATE USER oktell_pulse WITH PASSWORD '<задаётся в .env>';
+CREATE USER oktell_pulse WITH PASSWORD 'СЮДА_ПАРОЛЬ_ИЗ_ШАГА_1';
 CREATE DATABASE oktell_pulse OWNER oktell_pulse;
+\q
 ```
 
-Дать контейнеру доступ к PG хоста:
+Больше ничего выдавать не нужно: владелец базы получает все права внутри неё и не является суперпользователем кластера.
 
-- в `pg_hba.conf` добавить запись для docker-подсети (например `172.16.0.0/12`) со методом `scram-sha-256`; в `postgresql.conf` достаточно `listen_addresses = 'localhost'` — соединение от контейнера придёт на адрес docker-моста, но pg_hba проверяет адрес клиента, поэтому запись с подсетью моста обязательна.
+### Шаг 3. Узнать пути конфигурационных файлов
 
-После правок: `sudo systemctl reload postgresql`.
+```bash
+sudo -u postgres psql -c "SHOW config_file;"
+sudo -u postgres psql -c "SHOW hba_file;"
+```
+
+Для apt-установки это обычно `/etc/postgresql/19/main/postgresql.conf` и `/etc/postgresql/19/main/pg_hba.conf`.
+
+### Шаг 4. postgresql.conf — куда слушать
+
+```bash
+sudo nano /etc/postgresql/19/main/postgresql.conf
+```
+
+Найти закомментированную строку `#listen_addresses` и заменить:
+
+```text
+listen_addresses = '*'
+```
+
+Сервер смотрит на все интерфейсы, но доступ ограничивает `pg_hba.conf` (шаг 5): подключение примут только с самого хоста и из docker-подсети. Машина в локалке, в интернет не публикуется. Если хотите жёстче — вместо `'*'` перечислите адреса: `'localhost,172.17.0.1'` (172.17.0.1 — шлюз docker-моста; при создании compose-сетей подсеть может отличаться, проверьте `ip addr show docker0`).
+
+### Шаг 5. pg_hba.conf — кому можно
+
+```bash
+sudo nano /etc/postgresql/19/main/pg_hba.conf
+```
+
+Добавить **в самое начало файла** (правила применяются сверху вниз, наша запись должна оказаться выше любых общих правил вида `host all all ...`):
+
+```text
+# Oktell Pulse: приложение в docker
+host  oktell_pulse  oktell_pulse  127.0.0.1/32   scram-sha-256
+host  oktell_pulse  oktell_pulse  172.16.0.0/12  scram-sha-256
+```
+
+Первая строка — проверки с самого хоста, вторая — из docker-контейнеров (стандартные подсети docker лежат в диапазоне 172.16.0.0/12).
+
+### Шаг 6. Применить конфигурацию
+
+```bash
+sudo systemctl restart postgresql
+sudo systemctl status postgresql   # должно быть active без ошибок
+```
+
+### Шаг 7. Проверка с хоста
+
+```bash
+PGPASSWORD='СЮДА_ПАРОЛЬ' psql -h 127.0.0.1 -U oktell_pulse -d oktell_pulse -c "SELECT current_user, current_database();"
+```
+
+Ожидаемый результат: `oktell_pulse | oktell_pulse`. Если «password authentication failed» — проверьте пароль и шаг 5; если «connection refused» — шаг 4 и рестарт.
+
+### Шаг 8 (опционально). Проверка из docker до появления бэкенда
+
+```bash
+docker run --rm --add-host host.docker.internal:host-gateway \
+  -e PGPASSWORD='СЮДА_ПАРОЛЬ' postgres:19-alpine \
+  psql -h host.docker.internal -U oktell_pulse -d oktell_pulse -c "SELECT 1;"
+```
+
+Если вернулось `1` — контейнер видит базу, подготовка завершена. Дальше остаётся склонировать репозиторий, создать `.env` из `.env.example` и дождаться этапа 2 (бэкенд).
 
 ## Запуск / обновление
 
