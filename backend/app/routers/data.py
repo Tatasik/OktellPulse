@@ -91,6 +91,34 @@ def _check_unmask(user, unmask: int) -> bool:
         raise HTTPException(403, "Полные номера доступны руководителю и администратору")
     return True
 
+# ---------- Общие константы и утилиты для других роутеров ----------
+import os
+from zoneinfo import ZoneInfo
+
+TZ_NAME = os.getenv("TZ", "Europe/Moscow")
+TZ = ZoneInfo(TZ_NAME)
+
+BOUNDS_SQL = """
+SELECT min(d) AS min_day, max(d) AS max_day FROM (
+    SELECT (event_ts AT TIME ZONE $1)::date AS d FROM calls
+    UNION ALL SELECT day FROM hourly_stats
+    UNION ALL SELECT day FROM ops_daily
+    UNION ALL SELECT (event_ts AT TIME ZONE $1)::date FROM status_log
+) x
+"""
+
+def mask_phone(p) -> str:
+    """Маскирует номер: оставляет последние 4 цифры."""
+    s = "".join(ch for ch in str(p or "") if ch.isdigit())
+    if len(s) >= 4:
+        return "*" * (len(s) - 4) + s[-4:]
+    return s or "—"
+
+async def _operator_emp(c, user):
+    """Возвращает employee_id для оператора или None для других ролей."""
+    if user["role"] != "operator":
+        return None
+    return await c.fetchval("SELECT employee_id FROM users WHERE id = $1", user["id"])
 
 @router.get("/data/bounds")
 async def data_bounds(user: dict = Depends(require_user)):
