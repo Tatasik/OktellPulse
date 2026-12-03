@@ -7,6 +7,7 @@ from asyncpg.exceptions import UniqueViolationError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from .. import config, db
+from .. import detector as det
 from ..csv_import import ParseError, parse_report
 from ..deps import require_roles
 
@@ -136,8 +137,17 @@ async def import_report(request: Request,
             "UPDATE import_jobs SET status='done', finished_at=now(), errors=$2::jsonb WHERE id=$1",
             job_id, json.dumps({"errors": parsed.errors, "warnings": parsed.warnings},
                                ensure_ascii=False))
+
+        # §8.2: синхронный пересчёт эпизодов детектора за период отчёта.
+        # События в calls добавляют только отчёты типов out/missed.
+        ep = 0
+        if parsed.type in ("out", "missed") and parsed.period_from and parsed.period_to:
+            st = await det.load_settings(c)
+            ep = await det.recompute(c, parsed.period_from, parsed.period_to, st)
+
         await db.audit(c, user["id"], "report_import", "report", str(rid),
-                       f"{filename}: {len(parsed.rows)} записей, тип {parsed.type}",
+                       f"{filename}: {len(parsed.rows)} записей, тип {parsed.type}, "
+                       f"эпизодов после пересчёта: {ep}",
                        request.client.host, request.headers.get("user-agent"))
 
     return {
@@ -151,6 +161,7 @@ async def import_report(request: Request,
         "skipped": parsed.skipped,
         "errors": parsed.errors,
         "warnings": parsed.warnings,
+        "episodes": ep,
         "employees": {"total": len(parsed.employees), "new": fresh},
     }
 
@@ -175,14 +186,22 @@ async def list_reports(limit: int = 100, offset: int = 0,
 async def delete_report(report_id: int, request: Request,
                         user: dict = Depends(require_roles("admin", "manager"))):
     async with db.pool.acquire() as c:
-        row = await c.fetchrow("SELECT id, filename, row_count FROM reports WHERE id = $1", report_id)
+        row = await c.fetchrow(
+            "SELECT id, filename, row_count, type, period_from, period_to "
+            "FROM reports WHERE id = $1", report_id)
         if row is None:
             raise HTTPException(404, "Отчёт не найден")
         await c.execute("DELETE FROM reports WHERE id = $1", report_id)
+        # §8.2: записи отчёта удалены каскадом — пересчитываем эпизоды за его период.
+        ep = 0
+        if row["type"] in ("out", "missed") and row["period_from"] and row["period_to"]:
+            st = await det.load_settings(c)
+            ep = await det.recompute(c, row["period_from"], row["period_to"], st)
         await db.audit(c, user["id"], "report_delete", "report", str(report_id),
-                       f"Удалён отчёт «{row['filename']}» ({row['row_count']} записей)",
+                       f"Удалён отчёт «{row['filename']}» ({row['row_count']} записей), "
+                       f"эпизодов после пересчёта: {ep}",
                        request.client.host, request.headers.get("user-agent"))
-    return {"ok": True}
+    return {"ok": True, "episodes": ep}
 
 
 @router.get("/data/summary")

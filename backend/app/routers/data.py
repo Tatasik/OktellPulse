@@ -11,10 +11,12 @@
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 
 from .. import db
+from .. import detector as det
 from ..csv_import import TZ
-from ..deps import require_user
+from ..deps import require_roles, require_user
 
 router = APIRouter(prefix="/api/v1", tags=["data"])
 
@@ -355,3 +357,135 @@ async def calls_list(request: Request,
 
 def is_staff(user) -> bool:
     return user["role"] in ("admin", "manager")
+
+
+# ---------- CRUD записей реестра + автопересчёт детектора (§8.2) ----------
+class CallIn(BaseModel):
+    event_ts: str
+    employee: str
+    project: str = "—"
+    task: str = "—"
+    result: str | None = None
+    reaction_sec: int = 0
+    phone: str | None = None  # используется только при создании
+
+
+class BulkDeleteIn(BaseModel):
+    ids: list[int]
+
+
+def _parse_event_ts(s: str) -> datetime:
+    """Наивная локальная строка из datetime-local → timestamptz в TZ проекта."""
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        raise HTTPException(400, "Дата и время: ожидается ISO-формат YYYY-MM-DDTHH:MM:SS")
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=TZ)
+    return dt.astimezone(TZ)
+
+
+async def _resolve_employee_id(c, name: str) -> int:
+    row = await c.fetchrow(
+        "SELECT id FROM employees WHERE normalized = normalize_name($1)", name.strip())
+    if row is None:
+        raise HTTPException(400, f"Сотрудник «{name}» не найден в справочнике")
+    return row["id"]
+
+
+async def _recompute_days(c, days) -> int:
+    """Пересчёт эпизодов детектора за затронутые дни (синхронно, данные малы)."""
+    uniq = sorted({d for d in days if d is not None})
+    if not uniq:
+        return 0
+    st = await det.load_settings(c)
+    ep = 0
+    for d in uniq:
+        ep += await det.recompute(c, d, d, st)
+    return ep
+
+
+@router.post("/calls", status_code=201)
+async def call_create(body: CallIn, request: Request,
+                      user: dict = Depends(require_roles("admin", "manager"))):
+    if not (0 <= body.reaction_sec <= 9999):
+        raise HTTPException(400, "Время реакции: 0–9999 секунд")
+    ts = _parse_event_ts(body.event_ts)
+    phone = "".join(ch for ch in (body.phone or "") if ch.isdigit()) or None
+    async with db.pool.acquire() as c:
+        emp_id = await _resolve_employee_id(c, body.employee)
+        cid = await c.fetchval(
+            "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
+            "                result, reaction_sec, source) "
+            "VALUES(NULL, $1, $2, $3, $4, $5, $6, $7, 'manual') RETURNING id",
+            ts, phone, emp_id, body.project, body.task, body.result, body.reaction_sec)
+        ep = await _recompute_days(c, [ts.astimezone(TZ).date()])
+        await db.audit(c, user["id"], "call_create", "call", str(cid),
+                       f"Создана запись вручную ({body.employee}, {body.project}); "
+                       f"эпизодов после пересчёта: {ep}",
+                       request.client.host, request.headers.get("user-agent"))
+    return {"ok": True, "id": cid, "episodes": ep}
+
+
+@router.patch("/calls/{call_id}")
+async def call_update(call_id: int, body: CallIn, request: Request,
+                      user: dict = Depends(require_roles("admin", "manager"))):
+    if not (0 <= body.reaction_sec <= 9999):
+        raise HTTPException(400, "Время реакции: 0–9999 секунд")
+    ts = _parse_event_ts(body.event_ts)
+    async with db.pool.acquire() as c:
+        row = await c.fetchrow("SELECT id FROM calls WHERE id = $1", call_id)
+        if row is None:
+            raise HTTPException(404, "Запись не найдена")
+        emp_id = await _resolve_employee_id(c, body.employee)
+        old_day = await c.fetchval(
+            "SELECT (event_ts AT TIME ZONE $1)::date FROM calls WHERE id = $2", TZKEY, call_id)
+        await c.execute(
+            "UPDATE calls SET event_ts=$1, employee_id=$2, project=$3, task=$4, "
+            "result=$5, reaction_sec=$6 WHERE id=$7",
+            ts, emp_id, body.project, body.task, body.result, body.reaction_sec, call_id)
+        ep = await _recompute_days(c, [old_day, ts.astimezone(TZ).date()])
+        await db.audit(c, user["id"], "call_update", "call", str(call_id),
+                       f"Изменена запись вручную ({body.employee}, {body.project}); "
+                       f"эпизодов после пересчёта: {ep}",
+                       request.client.host, request.headers.get("user-agent"))
+    return {"ok": True, "episodes": ep}
+
+
+@router.delete("/calls/{call_id}")
+async def call_delete(call_id: int, request: Request,
+                      user: dict = Depends(require_roles("admin", "manager"))):
+    async with db.pool.acquire() as c:
+        row = await c.fetchrow(
+            "SELECT id, employee_id, result, "
+            "       (event_ts AT TIME ZONE $1)::date AS day "
+            "FROM calls WHERE id = $2", TZKEY, call_id)
+        if row is None:
+            raise HTTPException(404, "Запись не найдена")
+        await c.execute("DELETE FROM calls WHERE id = $1", call_id)
+        ep = await _recompute_days(c, [row["day"]])
+        await db.audit(c, user["id"], "call_delete", "call", str(call_id),
+                       f"Удалена запись (id {call_id}); эпизодов после пересчёта: {ep}",
+                       request.client.host, request.headers.get("user-agent"))
+    return {"ok": True, "episodes": ep}
+
+
+@router.post("/calls/bulk-delete")
+async def calls_bulk_delete(body: BulkDeleteIn, request: Request,
+                            user: dict = Depends(require_roles("admin", "manager"))):
+    if not body.ids:
+        return {"ok": True, "deleted": 0, "episodes": 0}
+    async with db.pool.acquire() as c:
+        rows = await c.fetch(
+            "SELECT id, (event_ts AT TIME ZONE $1)::date AS day "
+            "FROM calls WHERE id = ANY($2::bigint[])", TZKEY, body.ids)
+        if not rows:
+            raise HTTPException(404, "Записи не найдены")
+        await c.execute("DELETE FROM calls WHERE id = ANY($1::bigint[])",
+                        [r["id"] for r in rows])
+        ep = await _recompute_days(c, [r["day"] for r in rows])
+        await db.audit(c, user["id"], "call_bulk_delete", "call", None,
+                       f"Массовое удаление записей: {len(rows)}; "
+                       f"эпизодов после пересчёта: {ep}",
+                       request.client.host, request.headers.get("user-agent"))
+    return {"ok": True, "deleted": len(rows), "episodes": ep}
