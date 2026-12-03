@@ -213,7 +213,7 @@ const ACT={
     try {
         await apiFetch('/api/v1/detector/settings', {
             method: 'PUT',
-            body: JSON.stringify(S.settings)
+            body: JSON.stringify(settingsToServer(S.settings))
         });
         if (typeof loadDetectorData === 'function') {
             await loadDetectorData();
@@ -248,7 +248,7 @@ snd('ok');closeDrawer();commit();toast('Запись создана','ok');},
 'view-save':()=>{const i=$('#view-name');const name=i?i.value.trim():'';if(!name){toast('Введите название вида','warn');return;}
 const f=S.ui.reg;S.views.push({id:'v'+nid(),name:name,f:{q:f.q,emp:f.emp,proj:f.proj,res:f.res.slice(),report:f.report,day:f.day}});S.ui.viewForm=false;snd('ok');commit();toast('Вид «'+name+'» сохранён','ok');},
 'view-apply':el=>{const v=S.views.find(x=>x.id===el.getAttribute('data-id'));if(!v)return;const f=S.ui.reg;f.q=v.f.q;f.emp=v.f.emp;f.proj=v.f.proj;f.res=v.f.res.slice();f.report=v.f.report;f.day=v.f.day;f.page=1;f.sel=[];snd('click');commit();toast('Вид «'+v.name+'» применён','info');},
-'view-del':el=>{const id=el.getAttribute('data-id');const v=S.views.find(x=>x.id===id);S.views=S.views.filter(x=>x.id!==id);commit();pushUndo('Вид «'+(v?v.name:'')+'» удалён',()=>{if(v)S.views.push(v);commit();});},
+'view-del':el=>{const id=el.getAttribute('data-id');const v=S.views.find(x=>x.id===id);if(!v)return;S.views=S.views.filter(x=>x.id!==id);commit();pushUndo('Вид «'+(v?v.name:'')+'» удалён',()=>{if(v)S.views.push(v);commit();});},
 'tpl':el=>{const f=FORMATS.find(x=>x.t===el.getAttribute('data-t'));if(!f)return;download('template_'+f.t+'.csv',f.sig+'\n'+f.sample+'\n');toast('Шаблон скачан','ok');},
 'rep-view':el=>{const id=+el.getAttribute('data-id');S.ui.reg={q:'',emp:'',proj:'',res:[],report:id,day:null,sort:'t',dir:-1,page:1,per:25,sel:[]};go('registry');},
 'rep-del':el=>{const id=+el.getAttribute('data-id');const rep=S.reports.find(r=>r.id===id);if(!rep)return;
