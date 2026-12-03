@@ -423,7 +423,7 @@ if(f.sel.length)h+='<div class="bulkbar"><b>'+f.sel.length+'</b><span>выбра
 if(!rows.length){
 h+='<div class="empty-mini">'+ico('search',20)+'<span>Ничего не найдено. Измените фильтры или период.</span></div><div class="feed-more"><button class="btn"'+A('reg-clear')+'>'+ico('refresh',15)+'Сбросить фильтры</button></div>';
 }else{
-h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'++
+h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'+
 rows.map(c=>'<tr class="'+(sel[c.id]?'sel':'')+'"'+A('rec-open','data-id="'+c.id+'"')+'>'+
 '<td class="ck"><button class="ckbox'+(sel[c.id]?' on':'')+'"'+A('reg-sel','data-id="'+c.id+'"')+' aria-label="Выбрать">'+(sel[c.id]?ico('check',12):'')+'</button></td>'+
 '<td class="mono nw">'+dShort(c.t)+' <b>'+tTime(c.t)+'</b></td><td class="nw">'+esc(c.emp)+(empByName(c.emp)&&empByName(c.emp).role!=='operator'?' <span class="mini-chip mgr">рук.</span>':'')+'</td><td class="nw">'+esc(c.proj)+'</td><td class="td-task hide-sm">'+esc(c.task)+'</td>'+
