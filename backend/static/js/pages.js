@@ -15,7 +15,7 @@ nav='<button class="nav-it'+(S.ui.route==='me'?' act':'')+'"'+A('nav','data-r="m
 const items=NAV.slice();
 if(u.role==='admin')items.push(['admin','shield','Админ-панель']);
 nav=items.map(n=>'<button class="nav-it'+(S.ui.route===n[0]?' act':'')+'"'+A('nav','data-r="'+n[0]+'"')+'>'+ico(n[1])+'<span>'+n[2]+'</span>'+
-(n[0]==='detector'&&crit>0?'<em class="n-badge">'+crit+'</em>':'')+
+(n[0]==='detector'?'<em class="n-badge" id="nav-crit" style="display:'+(crit>0?'':'none')+'">'+crit+'</em>':'')+
 (n[0]==='registry'?'<em class="n-cnt">'+fmtInt(S.calls.length)+'</em>':'')+
 (n[0]==='admin'?'<em class="n-cnt">'+(SRV.users?SRV.users.length+' уч.':'сервер')+'</em>':'')+'</button>').join('');
 }
@@ -24,7 +24,7 @@ $('#sidebar').innerHTML=
 '<span class="b-mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+I.wave+'</svg><i class="b-sweep"></i></span>'+
 '<span class="b-txt"><b>OKTELL&nbsp;PULSE</b><small>novacontact · аналитика смен</small></span></div>'+
 '<nav class="nav">'+nav+'</nav>'+
-'<div class="side-foot"><div class="sf-row">'+ico('db',15)+'<span>Локальная база · '+fmtInt(S.calls.length)+' событий</span></div>'+
+'<div class="side-foot"><div class="sf-row">'+ico('db',15)+'<span>Серверная база · '+fmtInt(S.calls.length)+' событий</span></div>'+
 '<div class="sf-row dim">'+ico('shield',15)+'<span>Номера скрыты маской по умолчанию</span></div>'+
 '<div class="sf-ver">v1.2 · серверная авторизация</div></div>';
 const preset=S.ui.preset;
@@ -32,7 +32,6 @@ const rangeHtml='<div class="range">'+ico('cal',15)+
 '<select class="sel sm" data-ch="preset" aria-label="Период">'+
 '<option value="all"'+(preset==='all'?' selected':'')+'>Весь период</option>'+
 '<option value="last7"'+(preset==='last7'?' selected':'')+'>Последние 7 дней</option>'+
-'<option value="peak"'+(preset==='peak'?' selected':'')+'>Пик · 23.11</option>'+
 '<option value="custom"'+(preset==='custom'?' selected':'')+'>Свой период</option></select>'+
 '<input type="date" class="dt" data-ch="from" value="'+S.ui.from+'" aria-label="Дата с">'+
 '<span class="r-dash">—</span>'+
@@ -66,6 +65,7 @@ const html=r==='admin'?pageAdmin():r==='overview'?pageOverview():r==='detector'?
 const banner=S.ui.preview?'<div class="preview-bar rv">'+ico('eye',16)+'<span>Просмотр кабинета: <b>'+esc(S.ui.preview)+'</b> · режим только для чтения · номера замаскированы, как у сотрудника</span><button class="btn sm"'+A('preview-exit')+'>'+ico('logout',14)+'Вернуться</button></div>':'';
 $('#main').innerHTML=banner+'<div class="page">'+html+'</div>';
 afterRender();
+if(typeof loadEpisodes==='function')loadEpisodes();/* эпизоды детектора с сервера для бейджа и лент */
 if(r==='admin'&&typeof ensureAdminData==='function')ensureAdminData();
 }
 /* ---------- shared page parts ---------- */
@@ -73,8 +73,8 @@ function sec(span,title,ic,body,hint){
 return '<section class="card span-'+span+' rv"><header class="card-h">'+ico(ic,16)+'<h3>'+title+'</h3>'+(hint?'<span class="card-hint">'+hint+'</span>':'')+'</header><div class="card-b">'+body+'</div></section>';
 }
 function kpi(o){
-const val=o.text!=null?'<div class="kpi-val mono">'+o.text+'</div>':'<div class="kpi-val" data-cnt="'+o.val+'">0</div>';
-return '<div class="kpi rv'+(o.link?' kpi-link':'')+'" style="--kc:'+o.c+'"'+(o.link?A('nav','data-r="'+o.link+'"'):'')+'><div class="kpi-top"><span class="kpi-ic">'+ico(o.ic,17)+'</span><span class="kpi-label">'+o.label+'</span></div>'+val+'<div class="kpi-sub">'+o.sub+'</div>'+(o.spark||'')+'</div>';
+const val=o.text!=null?'<div class="kpi-val mono">'+o.text+'</div>':'<div class="kpi-val"'+(o.id?' id="'+o.id+'"':'')+' data-cnt="'+o.val+'">0</div>';
+return '<div class="kpi rv'+(o.link?' kpi-link':'')+'" style="--kc:'+o.c+'"'+(o.id?' id="wrap-'+o.id+'"':'')+(o.link?A('nav','data-r="'+o.link+'"'):'')+'><div class="kpi-top"><span class="kpi-ic">'+ico(o.ic,17)+'</span><span class="kpi-label">'+o.label+'</span></div>'+val+'<div class="kpi-sub"'+(o.id?' id="sub-'+o.id+'"':'')+'>'+o.sub+'</div>'+(o.spark||'')+'</div>';
 }
 function hero(title,sub,chips){
 return '<div class="hero rv"><div class="hero-t"><h2>'+title+'</h2><p>'+sub+'</p></div><div class="hero-chips">'+(chips||'')+'</div></div>';
@@ -119,7 +119,7 @@ kpi({label:'Успех',val:D.succ,sub:fmtPct(pct(D.succ,D.total))+' от все
 kpi({label:'Пропуски',val:D.skip,sub:fmtPct(pct(D.skip,D.total))+' · задача уходит другому',ic:'alert',c:'#ff3b5c',spark:spark(badVals,'#ff3b5c')})+
 kpi({label:'Удаления',val:D.del,sub:fmtPct(pct(D.del,D.total))+' · задача исчезает',ic:'trash',c:'#ff9f2e'})+
 kpi({label:'Ср. реакция',text:D.avgRea.toFixed(1).replace('.',',')+' с',sub:'реакция / ожидание в очереди',ic:'timer',c:'#8f6bff'})+
-kpi({label:'Эпизоды детектора',val:D.episodes.length,sub:'критических: '+D.crit+' · нажмите для разбора',ic:'radar',c:'#ffd166',link:'detector'})+
+kpi({id:'eps',label:'Эпизоды детектора',val:D.episodes.length,sub:'критических: '+D.crit+' · нажмите для разбора',ic:'radar',c:'#ffd166',link:'detector'})+
 '</div>';
 h+='<div class="grid">'+
 sec(8,'Результаты по сотрудникам','users',legendHtml()+chartStacked(),'клик по легенде скрывает категорию')+
@@ -131,7 +131,7 @@ sec(5,'Время реакции по сотрудникам','timer',reaBars())
 sec(7,'Почасовая картина проекта','clock',chartHourly(),'обслужено / потеряно')+
 sec(6,'Загруженность операторов','users',opsCards())+
 sec(6,'Присутствие в КЦ','wave',statusCards(),'журнал «в КЦ / вне КЦ»')+
-sec(12,'Свежие аномалии','alert',feedEps())+
+sec(12,'Свежие аномалии','alert','<div id="ov-eps">'+(typeof EPS_LOADED!=='undefined'&&EPS_LOADED?feedEps():'<div class="empty-mini">'+ico('radar',20)+'<span>Загружаем эпизоды детектора…</span></div>')+'</div>')+
 '</div>';
 return h;
 }
@@ -225,6 +225,13 @@ function renderDetectorUI(episodes) {
     if (chipEps) chipEps.innerHTML = ico('radar', 13) + ' эпизодов: ' + episodes.length;
     const chipCrit = $('#det-chip-crit');
     if (chipCrit) chipCrit.innerHTML = ico('alert', 13) + ' критических: ' + D.crit;
+
+    const badge = $('#nav-crit');
+    if (badge) {
+        const n = episodes.filter(e => e.sev !== 'medium').length;
+        badge.textContent = String(n);
+        badge.style.display = n > 0 ? '' : 'none';
+    }
 
     const list = $('#ep-list');
     if (list) {
@@ -416,7 +423,7 @@ if(f.sel.length)h+='<div class="bulkbar"><b>'+f.sel.length+'</b><span>выбра
 if(!rows.length){
 h+='<div class="empty-mini">'+ico('search',20)+'<span>Ничего не найдено. Измените фильтры или период.</span></div><div class="feed-more"><button class="btn"'+A('reg-clear')+'>'+ico('refresh',15)+'Сбросить фильтры</button></div>';
 }else{
-h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'+
+h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'++
 rows.map(c=>'<tr class="'+(sel[c.id]?'sel':'')+'"'+A('rec-open','data-id="'+c.id+'"')+'>'+
 '<td class="ck"><button class="ckbox'+(sel[c.id]?' on':'')+'"'+A('reg-sel','data-id="'+c.id+'"')+' aria-label="Выбрать">'+(sel[c.id]?ico('check',12):'')+'</button></td>'+
 '<td class="mono nw">'+dShort(c.t)+' <b>'+tTime(c.t)+'</b></td><td class="nw">'+esc(c.emp)+(empByName(c.emp)&&empByName(c.emp).role!=='operator'?' <span class="mini-chip mgr">рук.</span>':'')+'</td><td class="nw">'+esc(c.proj)+'</td><td class="td-task hide-sm">'+esc(c.task)+'</td>'+
@@ -494,12 +501,10 @@ const FORMATS=[
 {t:'status',sig:'Дата;Время;Оператор;Статус;Время в прошлом статусе',sample:'24.11.2026;09:59:47;Семёнов Виктор;Вошел в КЦ;Меньше минуты'}
 ];
 function pageImport(){
-const bytes=(localStorage.getItem(LS)||'').length*2;
-const kb=(bytes/1024).toFixed(0);
-let h=hero('Импорт и отчёты','Перетащите CSV из Oktell — тип определится по заголовкам, детектор запустится сам. Новые сотрудники из файлов появятся в справочнике «Сотрудники»; учётные записи и пароли создаются в админ-панели на сервере.',chip(ico('file',13)+' отчётов: '+S.reports.length,'#8f6bff')+chip(ico('db',13)+' событий: '+fmtInt(S.calls.length),'#19c8ff'));
+const h=hero('Импорт и отчёты','Перетащите CSV из Oktell — тип определится по заголовкам, детектор на сервере пересчитает эпизоды сам. Новые сотрудники из файлов появятся в справочнике «Сотрудники»; учётные записи и пароли создаются в админ-панели.',chip(ico('file',13)+' отчётов: '+S.reports.length,'#8f6bff')+chip(ico('db',13)+' событий: '+fmtInt(S.calls.length),'#19c8ff'));
 h+='<div class="grid">'+
 '<section class="card span-7 rv"><div class="card-b"><div class="dropzone" id="dropzone">'+ico('upload',34)+'<b>Перетащите CSV сюда</b><span>или нажмите — можно выбрать сразу несколько файлов</span><button class="btn btn-prime"'+A('import-open')+'>'+ico('file',15)+'Выбрать файлы</button><em>Кодировка UTF-8 / Windows-1251 · разделитель «;» или «,»</em></div></div></section>'+
-'<section class="card span-5 rv"><header class="card-h">'+ico('db',16)+'<h3>Хранилище</h3></header><div class="card-b"><div class="store-row"><span>Занято в браузере</span><b class="mono">'+kb+' КБ</b></div><div class="store-bar"><i style="width:'+clamp(pct(bytes,5*1024*1024),1,100).toFixed(1)+'%"></i></div><div class="store-grid"><span>Отчёты<b>'+S.reports.length+'</b></span><span>События<b>'+fmtInt(S.calls.length)+'</b></span><span>Сотрудники<b>'+S.users.length+'</b></span><span>Виды<b>'+S.views.length+'</b></span></div><div class="row-btns"><button class="btn"'+A('demo-reset')+'>'+ico('refresh',15)+'Демо-данные</button><button class="btn danger"'+A('wipe')+'>'+ico('trash',15)+'Очистить базу</button></div><p class="thr-note">Этап 2: авторизация и учётные записи — на сервере (PostgreSQL). Аналитические данные пока живут в localStorage браузера; этап 3 перенесёт их в общую базу.</p></div></section>'+
+'<section class="card span-5 rv"><header class="card-h">'+ico('db',16)+'<h3>Хранилище</h3></header><div class="card-b"><div class="store-row"><span>База на сервере</span><b class="mono">PostgreSQL</b></div><div class="store-grid"><span>Отчёты<b>'+S.reports.length+'</b></span><span>События<b>'+fmtInt(S.calls.length)+'</b></span><span>Сотрудники<b>'+S.users.length+'</b></span><span>Виды<b>'+S.views.length+'</b></span></div><p class="thr-note">Все отчёты и события хранятся в PostgreSQL на сервере и видны всем пользователям. Удаление отчёта вместе с его записями — в «Истории загрузок» ниже; база целиком через интерфейс не очищается.</p></div></section>'+
 '<section class="card span-12 rv"><header class="card-h">'+ico('file',16)+'<h3>Поддерживаемые форматы</h3><span class="card-hint">скачайте шаблон и сравните заголовки</span></header><div class="card-b"><div class="fmt-grid">'+
 FORMATS.map(f=>'<div class="fmt" style="--fc:'+RTYPES[f.t].c+'"><div class="fmt-top">'+ico(RTYPES[f.t].ic,16)+'<b>'+RTYPES[f.t].n+'</b></div><code>'+esc(f.sig)+'</code><button class="btn sm ghost"'+A('tpl','data-t="'+f.t+'"')+'>'+ico('dl',13)+'Шаблон CSV</button></div>').join('')+
 '</div></div></section>'+
@@ -511,7 +516,7 @@ function repList(){
 if(!S.reports.length)return emptyMini('Отчётов пока нет — загрузите первый CSV');
 return '<div class="rep-rows">'+S.reports.slice().sort((a,b)=>b.up-a.up).map(r=>{
 const rt=RTYPES[r.type]||RTYPES.manual;
-return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+(r.seed?' · <em class="mini-chip">демо</em>':'')+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'""')+TT('Удалить отчёт|Вместе со всеми его записями. Можно отменить.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
+return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'""')+TT('Удалить отчёт|Вместе со всеми его записями. Можно отменить.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
 }).join('')+'</div>';
 }
 function empStats(name){
@@ -542,7 +547,7 @@ return '<svg viewBox="0 0 '+W+' '+H+'" class="chart">'+s+'</svg><div class="ch-n
 function pageMe(){
 const name=meName();
 const arr=S.calls.filter(c=>c.emp===name&&inRange(c.t,S.ui.from,S.ui.to)).sort((a,b)=>a.t-b.t);
-ME_EPS=detect(arr);
+/* ME_EPS заполняется с сервера: loadEpisodes() -> updateEpisodesDOM() */
 const bad=arr.filter(c=>isBad(c.res)).length,succ=arr.filter(c=>c.res===RES.U).length,del=arr.filter(c=>c.res===RES.D).length;
 const avg=arr.length?arr.reduce((s,c)=>s+c.rea,0)/arr.length:0;
 const teamBad=pct(D.bad,D.total),myBad=pct(bad,arr.length);
@@ -561,7 +566,7 @@ h+='<div class="grid">'+
 sec(8,'Мои дни','clock',myDaysChart(arr))+
 sec(4,'Сравнение с командой','users',cmp)+
 sec(5,'Мои результаты','grid',resBars)+
-sec(7,'Мои эпизоды детектора','radar',ME_EPS.length?'<div class="ep-list">'+ME_EPS.map(epRow).join('')+'</div>':'<div class="empty-mini ok">'+ico('check',20)+'<span>Аномалий в вашей работе не найдено.</span></div>')+
+sec(7,'Мои эпизоды детектора','radar','<div id="me-eps">'+(typeof EPS_LOADED!=='undefined'&&EPS_LOADED&&ME_EPS.length?'<div class="ep-list">'+ME_EPS.map(epRow).join('')+'</div>':typeof EPS_LOADED!=='undefined'&&EPS_LOADED?'<div class="empty-mini ok">'+ico('check',20)+'<span>Аномалий в вашей работе не найдено.</span></div>':'<div class="empty-mini">'+ico('radar',20)+'<span>Загружаем эпизоды детектора…</span></div>')+'</div>')+
 sec(12,'Последние события','rows','<div class="tbl-wrap slim"><table class="tbl"><thead><tr><th>Дата / время</th><th>Проект</th><th>Задача</th><th>Результат</th><th>Реакция</th><th>Номер</th></tr></thead><tbody>'+
 arr.slice(-30).reverse().map(c=>'<tr><td class="mono nw">'+dShort(c.t)+' <b>'+tTime(c.t)+'</b></td><td>'+esc(c.proj)+'</td><td class="td-task">'+esc(c.task)+'</td><td><span class="res-chip" style="--rc:'+RMETA[c.res].c+'">'+esc(c.res)+'</span></td><td class="mono">'+c.rea+' с</td><td class="mono ph'+(showFull()?' ph-full':'')+'">'+esc(phoneView(c.phone))+'</td></tr>').join('')+'</tbody></table></div><p class="thr-note">Показаны последние 30 событий. Полная история — у руководителя.</p>')+
 '</div>';
