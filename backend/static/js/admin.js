@@ -298,7 +298,7 @@ steps.map((s,i)=>'<li><span class="st-num">'+(i+1)+'</span><div><b class="mono">
 '</ol></div></section>'+
 '<section class="card span-5 rv"><header class="card-h">'+ico('server',16)+'<h3>Эндпоинты API</h3></header><div class="card-b"><pre class="code">'+esc(endpoints)+'</pre></div></section>'+
 '<section class="card span-7 rv"><header class="card-h">'+ico('db',16)+'<h3>Схема PostgreSQL</h3></header><div class="card-b"><pre class="code">'+esc(sql)+'</pre></div></section>'+
-'<section class="card span-5 rv"><header class="card-h">'+ico('users',16)+'<h3>Матрица ролей</h3></header><div class="card-b"><table class="tbl matrix"><thead><tr><th>Возможность</th><th>Админ</th><th>Рук.</th><th>Опер.</th></tr></thead><tbody>'++
+'<section class="card span-5 rv"><header class="card-h">'+ico('users',16)+'<h3>Матрица ролей</h3></header><div class="card-b"><table class="tbl matrix"><thead><tr><th>Возможность</th><th>Админ</th><th>Рук.</th><th>Опер.</th></tr></thead><tbody>'+
 matrix.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+yn(r[1])+'</td><td>'+yn(r[2])+'</td><td>'+yn(r[3])+'</td></tr>').join('')+
 '</tbody></table></div></section>'+
 '<section class="card span-12 rv demo-note"><header class="card-h">'+ico('check',16)+'<h3>Текущий этап и что дальше</h3></header><div class="card-b"><p>Все данные — в общей базе PostgreSQL: отчёты, события, эпизоды детектора и журнал доступа. Авторизация и роли — на сервере (FastAPI, Argon2id, httpOnly-cookie); маска номеров применяется на сервере, а каждый просмотр полных номеров записывается в журнал. Эпизоды детектора считаются на сервере и автоматически пересчитываются при изменении данных. Дальше — автоматическая очистка данных по сроку хранения и фоновые пересчёты. Интерфейс, роли и разделы остаются теми же.</p></div></section>'+
