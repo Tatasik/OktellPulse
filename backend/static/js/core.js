@@ -12,7 +12,7 @@ const fmtSec=s=>{s=Math.round(s);if(s<60)return s+' с';const m=Math.floor(s/60)
 const fmtMin=m=>{if(m<1)return 'меньше минуты';const h=Math.floor(m/60),mm=Math.round(m%60);return (h>0?h+' ч ':'')+mm+' мин';};
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const dShort=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1);};
-const dFull=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth+1)+'.'+d.getFullYear();};
+const dFull=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();};
 const tTime=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());};
 const tHM=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes());};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
