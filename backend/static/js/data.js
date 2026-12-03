@@ -1,6 +1,7 @@
 /* Oktell Pulse · data: слой серверных данных (этап 3, A3).
    Загружается ПОСЛЕ io.js и переопределяет ввод/вывод на API.
-   Данные аналитики больше не хранятся в localStorage. */
+   Аналитика и эпизоды детектора приходят с сервера;
+   в localStorage хранятся только настройки интерфейса. */
 "use strict";
 
 const DATA_API = {
@@ -11,12 +12,44 @@ const DATA_API = {
   calls: '/api/v1/calls',
   call: id => '/api/v1/calls/' + id,
   bulk: '/api/v1/calls/bulk-delete',
-  employee: id => '/api/v1/employees/' + id
+  employee: id => '/api/v1/employees/' + id,
+  episodes: '/api/v1/detector/episodes'
 };
 
 let SRV_DATA = { bounds: null, loaded: false, loading: false, url: null, truncated: false };
 window.SRV_MASKED = true;
 const PENDING_FILES = new Map();
+
+/* ---------- эпизоды детектора (сервер) ---------- */
+var SRV_EPISODES = [];
+let EP_KEY = null, EP_SIG = '', EP_INFLIGHT = false;
+
+function srvSetEpisodes(list) {
+  SRV_EPISODES = Array.isArray(list) ? list : [];
+  EP_KEY = S.ui.from + '|' + S.ui.to;
+  EP_SIG = SRV_EPISODES.map(e => e.id).join(',');
+}
+
+function srvInvalidateEpisodes() { EP_KEY = null; }
+
+async function loadEpisodes(force) {
+  if (!SESS || EP_INFLIGHT) return false;
+  const key = S.ui.from + '|' + S.ui.to;
+  if (!force && key === EP_KEY) return false;
+  EP_INFLIGHT = true;
+  try {
+    const res = await apiFetch(DATA_API.episodes + '?from=' + encodeURIComponent(S.ui.from) + '&to=' + encodeURIComponent(S.ui.to));
+    const raw = (res && res.items) || res || [];
+    SRV_EPISODES = Array.isArray(raw) ? raw.map(mapServerEpisode) : [];
+  } catch (e) {
+    SRV_EPISODES = [];
+  }
+  EP_INFLIGHT = false;
+  const sig = SRV_EPISODES.map(e => e.id).join(',');
+  const changed = key !== EP_KEY || sig !== EP_SIG;
+  EP_KEY = key; EP_SIG = sig;
+  return changed;
+}
 
 /* ---------- нормализация: принимаем и legacy-ключи, и snake_case ---------- */
 const toMs = v => {
@@ -155,7 +188,7 @@ async function apiUpload(url, formData) {
 const _save = save;
 save = function () {
   try {
-    const slim = Object.assign({}, S, { calls: [], hourly: [], ops: [], status: [], reports: [] });
+    const slim = Object.assign({}, S, { calls: [], hourly: [], ops: [], status: [], reports: [], users: [], audit: [] });
     localStorage.setItem(LS, JSON.stringify(slim));
   } catch (e) { /* переполнение не критично: данные на сервере */ }
 };
@@ -173,7 +206,7 @@ applyPreset = function (p) {
   else if (p === 'last7') {
     const d = new Date(b.max + 'T12:00:00'); d.setDate(d.getDate() - 6);
     S.ui.from = dayKey(d.getTime()); S.ui.to = b.max;
-  } else if (p === 'peak') { S.ui.from = '2026-11-23'; S.ui.to = '2026-11-23'; }
+  }
   S.ui.preset = p; save();
   loadServerData(true);
 };
@@ -193,10 +226,6 @@ handleFiles = function (files) {
 const _afterRender = afterRender;
 afterRender = function () {
   _afterRender();
-  const sf = $('#sidebar .sf-row span');
-  if (sf) sf.textContent = 'Серверная база · ' + fmtInt(S.calls.length) + ' событий';
-  const ver = $('#sidebar .sf-ver');
-  if (ver) ver.textContent = 'v1.3 · данные на сервере';
   const tools = $('#topbar .tb-tools');
   if (tools && !tools.querySelector('[data-action="data-refresh"]')) {
     const b = document.createElement('button');
@@ -206,8 +235,6 @@ afterRender = function () {
     b.innerHTML = ico('refresh', 18);
     tools.insertBefore(b, tools.firstChild);
   }
-  const store = $('.store-row span');
-  if (store) store.textContent = 'Хранилище: PostgreSQL на сервере';
 };
 
 /* ---------- импорт на сервер ---------- */
@@ -226,6 +253,7 @@ ACT['imp-confirm'] = async function () {
     const rep = r.report || r;
     const rows = pick(rep, ['row_count', 'rows'], 0);
     PENDING_FILES.delete(c.name);
+    srvInvalidateEpisodes();
     closeDrawer();
     await loadServerData(true);
     snd('ok');
@@ -234,8 +262,8 @@ ACT['imp-confirm'] = async function () {
     if (r.warnings && r.warnings.length) toast('Предупреждений: ' + r.warnings.length, 'warn');
     if (r.employees && r.employees.new && r.employees.new.length)
       toast('Новых сотрудников в справочнике: ' + r.employees.new.length, 'info');
-    const crit = D ? D.crit : 0;
-    if (crit > 0) { snd('alert'); toast('Детектор: критических эпизодов — ' + crit, 'bad', { label: 'Открыть', fn: () => go('detector') }); }
+    const epCount = typeof r.episodes === 'number' ? r.episodes : 0;
+    if (epCount > 0) { snd('alert'); toast('Детектор: эпизодов после пересчёта — ' + epCount, 'warn', { label: 'Открыть', fn: () => go('detector') }); }
   } catch (e) {
     if (btn) { btn.disabled = false; btn.innerHTML = ico('upload', 15) + 'Импортировать'; }
     if (e.status === 401) { doLogout('expired'); return; }
@@ -251,6 +279,7 @@ async function srvMutate(url, method, body, okMsg) {
   try {
     await apiFetch(url, { method: method, body: body ? JSON.stringify(body) : undefined });
     closeDrawer();
+    srvInvalidateEpisodes();
     await loadServerData(true);
     snd('ok'); if (okMsg) toast(okMsg, 'ok');
     return true;
@@ -335,6 +364,7 @@ CH['user-excl'] = async function (el) {
     await apiFetch(DATA_API.employee(id) + '?excluded=' + (excluded ? 'true' : 'false'), { method: 'PATCH' });
     if (u) u.excluded = excluded;
     snd('click');
+    srvInvalidateEpisodes();
     await loadServerData(true);
     toast((u ? u.name : 'Сотрудник') + (excluded ? ' — исключён из статистики' : ' — снова в статистике'), 'info');
   } catch (e) {
@@ -343,10 +373,8 @@ CH['user-excl'] = async function (el) {
   }
 };
 
-/* ---------- локальные разрушающие операции отключены ---------- */
+/* ---------- обновление данных ---------- */
 ACT['data-refresh'] = function () { snd('click'); loadServerData(true).then(() => toast('Данные перечитаны с сервера', 'ok')); };
-ACT['wipe'] = function () { toast('База теперь общая и живёт на сервере. Удаляйте отчёты по одному в истории загрузок.', 'warn'); };
-ACT['demo-reset'] = function () { toast('Демо-сброс отключён: данные на сервере. Удалите отчёты вручную, если нужно очистить базу.', 'warn'); };
 
 /* ---------- старт ---------- */
 if (S) save();
