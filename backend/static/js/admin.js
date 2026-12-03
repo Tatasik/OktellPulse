@@ -129,15 +129,15 @@ chip(ico('check',13)+' активных: <span id="adm-active">'+active+'</span>
 chip(ico('lock',13)+' отключено: <span id="adm-off">'+off+'</span>','#ffd166'));
 const tab=S.ui.adminTab||'staff';
 h+='<div class="tabs rv">'+
-'<button class="tab'+(tab==='staff'?' act':'')+""+'"'+A('admin-tab','data-t="staff"')+'>'+ico('users',15)+'Персонал</button>'+
-'<button class="tab'+(tab==='log'?' act':'')+""+'"'+A('admin-tab','data-t="log"')+'>'+ico('rows',15)+'Журнал доступа<em class="n-cnt" id="audit-count">'+(SRV.audit?SRV.audit.length:'…')+'</em></button>'+
-'<button class="tab'+(tab==='scheme'?' act':'')+""+'"'+A('admin-tab','data-t="scheme"')+'>'+ico('server',15)+'Схема авторизации</button>'+
+'<button class="tab'+(tab==='staff'?' act':'')+'"'+A('admin-tab','data-t="staff"')+'>'+ico('users',15)+'Персонал</button>'+
+'<button class="tab'+(tab==='log'?' act':'')+'"'+A('admin-tab','data-t="log"')+'>'+ico('rows',15)+'Журнал доступа<em class="n-cnt" id="audit-count">'+(SRV.audit?SRV.audit.length:'…')+'</em></button>'+
+'<button class="tab'+(tab==='scheme'?' act':'')+'"'+A('admin-tab','data-t="scheme"')+'>'+ico('server',15)+'Схема авторизации</button>'+
 '</div>';
 if(tab==='staff'){
 h+='<section class="card rv"><div class="card-b reg-tools"><div class="reg-row1">'+
 '<div class="search">'+ico('search',16)+'<input class="inp" id="staff-q" data-inp="staff-q" placeholder="Поиск: имя или логин…" value="'+ea(S.ui.staffQ||'')+'"></div>'+
 '<select class="sel" data-ch="staff-role" aria-label="Роль"><option value="">Все роли</option>'+['admin','manager','operator'].map(r=>'<option value="'+r+'"'+(S.ui.staffRole===r?' selected':'')+'>'+ROLE[r].n+'</option>').join('')+'</select>'+
-'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+""+'" style="--rc:#ffd166"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
+'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+'" style="--rc:#ffd166"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
 '<button class="btn"'+A('srv-refresh')+'>'+ico('refresh',15)+'Обновить</button>'+
 '<button class="btn btn-prime"'+A('user-new')+'>'+ico('userPlus',15)+'Добавить учётную запись</button></div>'+
 '<p class="thr-note">Пароли хранятся только как хеш Argon2id. Отключение учётной записи завершает её сессии. Сервер не позволит понизить или удалить последнего активного администратора.</p>'+
@@ -147,7 +147,7 @@ h+='<section class="card rv"><header class="card-h">'+ico('shield',16)+'<h3>Уч
 const f=S.ui.auditFilter||'all';
 const names={all:'Все',login:'Входы и выходы',fail:'Ошибки входа',staff:'Персонал',pass:'Пароли',phone:'Номера'};
 h+='<section class="card rv"><header class="card-h">'+ico('rows',16)+'<h3>Журнал доступа</h3><span class="card-hint">последние 200 записей с сервера · показаны первые 120 по фильтру</span></header><div class="card-b">'+
-'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+""+'" style="--rc:#19c8ff"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
+'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+'" style="--rc:#19c8ff"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
 '<span class="flex1"></span><button class="btn sm"'+A('srv-refresh')+'>'+ico('refresh',14)+'Обновить</button><button class="btn sm"'+A('log-export')+'>'+ico('dl',14)+'CSV</button></div>'+
 '<div id="audit-table">'+auditBody()+'</div>'+
 '<p class="thr-note">'+ico('shield',13)+' Журнал append-only: изменение и удаление записей запрещены триггером PostgreSQL. Очистка через интерфейс невозможна.</p>'+

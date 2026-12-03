@@ -69,7 +69,7 @@ $('#login').innerHTML=
 '<div class="lg-foot">'+ico('shield',14)+' Серверный контур: авторизация и данные — FastAPI + PostgreSQL, сессия — httpOnly-cookie (8 ч / 30 дней с «Запомнить»). Номера клиентов маскируются на сервере.</div>'+
 '</div>'+
 '<div class="lg-card-wrap"><div class="lg-card" id="lg-card">'+
-'<button class="btn-ic sound lg-sound'+(S.ui.sound?' on':'')+""+A('sound')+' aria-label="Звук">'+ico(S.ui.sound?'vol':'mute',18)+'</button>'+
+'<button class="btn-ic sound lg-sound'+(S.ui.sound?' on':'')+'"'+A('sound')+' aria-label="Звук">'+ico(S.ui.sound?'vol':'mute',18)+'</button>'+
 '<h1>Вход в систему</h1><p class="lg-hint">Логин и пароль выдаёт администратор. Первый администратор создаётся при инициализации БД (FIRST_ADMIN_PASSWORD).</p>'+
 '<label class="fld"><span>Логин</span><input class="inp" id="li-login" autocomplete="username" placeholder="например, admin" spellcheck="false"></label>'+
 '<label class="fld"><span>Пароль</span><span class="pw-wrap"><input class="inp" id="li-pass" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye"'+A('li-eye')+' aria-label="Показать пароль">'+ico('eye',16)+'</button></span></label>'+

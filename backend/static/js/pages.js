@@ -9,12 +9,12 @@ const op=u.role==='operator';
 const crit=D?D.episodes.filter(e=>e.sev!=='medium').length:0;
 let nav='';
 if(op){
-nav='<button class="nav-it'+(S.ui.route==='me'?' act':'')+""+A('nav','data-r="me"')+'>'+ico('user')+'<span>Мой кабинет</span></button>'+
+nav='<button class="nav-it'+(S.ui.route==='me'?' act':'')+'"'+A('nav','data-r="me"')+'>'+ico('user')+'<span>Мой кабинет</span></button>'+
 '<div class="nav-note">'+ico('shield',15)+'<div>Доступ оператора: видны только ваши показатели, номера клиентов всегда замаскированы.</div></div>';
 }else{
 const items=NAV.slice();
 if(u.role==='admin')items.push(['admin','shield','Админ-панель']);
-nav=items.map(n=>'<button class="nav-it'+(S.ui.route===n[0]?' act':'')+""+A('nav','data-r="'+n[0]+'"')+'>'+ico(n[1])+'<span>'+n[2]+'</span>'+
+nav=items.map(n=>'<button class="nav-it'+(S.ui.route===n[0]?' act':'')+'"'+A('nav','data-r="'+n[0]+'"')+'>'+ico(n[1])+'<span>'+n[2]+'</span>'+
 (n[0]==='detector'&&crit>0?'<em class="n-badge">'+crit+'</em>':'')+
 (n[0]==='registry'?'<em class="n-cnt">'+fmtInt(S.calls.length)+'</em>':'')+
 (n[0]==='admin'?'<em class="n-cnt">'+(SRV.users?SRV.users.length+' уч.':'сервер')+'</em>':'')+'</button>').join('');
@@ -46,7 +46,7 @@ $('#topbar').innerHTML=
 (staff?'<label class="sw-wrap"'+TT('Маска номеров|Снимите, чтобы видеть полные номера клиентов. Доступно руководителю и администратору.')+'><span class="sw-lbl">Маска номеров</span><span class="sw"><input type="checkbox" data-ch="unmask"'+(!S.ui.unmask?' checked':'')+'><i></i></span></label>':'')+
 '<button class="user-chip"'+A('profile')+TT('Профиль и сессия|Сменить пароль, посмотреть сессию, выйти')+'><span class="ava sm" style="--ah:'+hueOf(u.name)+'">'+initials(u.name)+'</span><span class="uc-txt"><b>'+esc(u.name)+'</b><i style="color:'+ROLE[u.role].c+'">'+ROLE[u.role].n+'</i></span></button>'+
 '<button class="btn-ic"'+A('logout')+TT('Выйти|Завершить сессию')+' aria-label="Выйти">'+ico('logout',18)+'</button>'+
-'<button class="btn-ic sound'+(S.ui.sound?' on':'')+""+A('sound')+TT(S.ui.sound?'Звук включён|Нажмите, чтобы выключить':'Звук выключен|Нажмите, чтобы включить')+' aria-pressed="'+S.ui.sound+'">'+ico(S.ui.sound?'vol':'mute',19)+'</button>'+
+'<button class="btn-ic sound'+(S.ui.sound?' on':'')+'"'+A('sound')+TT(S.ui.sound?'Звук включён|Нажмите, чтобы выключить':'Звук выключен|Нажмите, чтобы включить')+' aria-pressed="'+S.ui.sound+'">'+ico(S.ui.sound?'vol':'mute',19)+'</button>'+
 (staff?'<button class="btn btn-prime"'+A('import-open')+'>'+ico('upload',16)+'<span>Импорт CSV</span></button>':'')+
 '</div>';
 tickClock();
@@ -74,7 +74,7 @@ return '<section class="card span-'+span+' rv"><header class="card-h">'+ico(ic,1
 }
 function kpi(o){
 const val=o.text!=null?'<div class="kpi-val mono">'+o.text+'</div>':'<div class="kpi-val" data-cnt="'+o.val+'">0</div>';
-return '<div class="kpi rv'+(o.link?' kpi-link':'')+""+' style="--kc:'+o.c+'"'+(o.link?A('nav','data-r="'+o.link+'"'):'')+'><div class="kpi-top"><span class="kpi-ic">'+ico(o.ic,17)+'</span><span class="kpi-label">'+o.label+'</span></div>'+val+'<div class="kpi-sub">'+o.sub+'</div>'+(o.spark||'')+'</div>';
+return '<div class="kpi rv'+(o.link?' kpi-link':'')+'" style="--kc:'+o.c+'"'+(o.link?A('nav','data-r="'+o.link+'"'):'')+'><div class="kpi-top"><span class="kpi-ic">'+ico(o.ic,17)+'</span><span class="kpi-label">'+o.label+'</span></div>'+val+'<div class="kpi-sub">'+o.sub+'</div>'+(o.spark||'')+'</div>';
 }
 function hero(title,sub,chips){
 return '<div class="hero rv"><div class="hero-t"><h2>'+title+'</h2><p>'+sub+'</p></div><div class="hero-chips">'+(chips||'')+'</div></div>';
@@ -143,7 +143,7 @@ function thrSlider(k,label,min,max,step,val,unit){
 function ruleCards(){
     return '<div class="rules">'+Object.keys(RULES).map(k=>{
         const n=D.episodes.filter(e=>e.rule===k).length;
-        return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+""+'" style="--rc:'+(n>0?'#ff3b5c':'#2fe089')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
+        return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+'" style="--rc:'+(n>0?'#ff3b5c':'#2fe089')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
     }).join('')+'</div>';
 }
 
@@ -411,15 +411,15 @@ f.page=clamp(f.page,1,pages);
 const rows=all.slice((f.page-1)*f.per,f.page*f.per);
 const sel={};f.sel.forEach(id=>sel[id]=1);
 const allSel=rows.length>0&&rows.every(c=>sel[c.id]);
-const th=(k,label,cls)=>'<th class="'+(cls||'')+' sortable'+(f.sort===k?' sorted':'')+""+'"'+A('reg-sort','data-k="'+k+'"')+'>'+label+(f.sort===k?'<span class="s-arr">'+(f.dir>0?'↑':'↓')+'</span>':'')+'</th>';
+const th=(k,label,cls)=>'<th class="'+(cls||'')+' sortable'+(f.sort===k?' sorted':'')+'"'+A('reg-sort','data-k="'+k+'"')+'>'+label+(f.sort===k?'<span class="s-arr">'+(f.dir>0?'↑':'↓')+'</span>':'')+'</th>';
 let h='';
 if(f.sel.length)h+='<div class="bulkbar"><b>'+f.sel.length+'</b><span>выбрано</span><button class="btn sm"'+A('reg-export-sel')+'>'+ico('dl',14)+'Экспорт</button><button class="btn sm danger"'+A('reg-bulk-del')+'>'+ico('trash',14)+'Удалить</button><button class="btn sm ghost"'+A('reg-sel-clear')+'>Снять</button></div>';
 if(!rows.length){
 h+='<div class="empty-mini">'+ico('search',20)+'<span>Ничего не найдено. Измените фильтры или период.</span></div><div class="feed-more"><button class="btn"'+A('reg-clear')+'>'+ico('refresh',15)+'Сбросить фильтры</button></div>';
 }else{
-h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+""+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'+
-rows.map(c=>'<tr class="'+(sel[c.id]?'sel':'')+""+'"'+A('rec-open','data-id="'+c.id+'"')+'>'+
-'<td class="ck"><button class="ckbox'+(sel[c.id]?' on':'')+""+'"'+A('reg-sel','data-id="'+c.id+'"')+' aria-label="Выбрать">'+(sel[c.id]?ico('check',12):'')+'</button></td>'+
+h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th class="ck"><button class="ckbox'+(allSel?' on':'')+'"'+A('reg-sel-all')+' aria-label="Выбрать страницу">'+(allSel?ico('check',12):'')+'</button></th>'+th('t','Дата / время')+th('emp','Сотрудник')+th('proj','Проект')+th('task','Задача','hide-sm')+th('res','Результат')+th('rea','Реакция')+th('phone','Номер','hide-sm')+'</tr></thead><tbody>'+
+rows.map(c=>'<tr class="'+(sel[c.id]?'sel':'')+'"'+A('rec-open','data-id="'+c.id+'"')+'>'+
+'<td class="ck"><button class="ckbox'+(sel[c.id]?' on':'')+'"'+A('reg-sel','data-id="'+c.id+'"')+' aria-label="Выбрать">'+(sel[c.id]?ico('check',12):'')+'</button></td>'+
 '<td class="mono nw">'+dShort(c.t)+' <b>'+tTime(c.t)+'</b></td><td class="nw">'+esc(c.emp)+(empByName(c.emp)&&empByName(c.emp).role!=='operator'?' <span class="mini-chip mgr">рук.</span>':'')+'</td><td class="nw">'+esc(c.proj)+'</td><td class="td-task hide-sm">'+esc(c.task)+'</td>'+
 '<td><span class="res-chip" style="--rc:'+RMETA[c.res].c+'">'+esc(c.res)+'</span></td>'+
 '<td class="mono nw">'+c.rea+' с'+(isBad(c.res)&&c.rea<=2?' <span class="fast">⚡</span>':'')+'</td><td class="mono ph hide-sm'+(showFull()?' ph-full':'')+'">'+esc(phoneView(c.phone))+'</td></tr>').join('')+'</tbody></table></div>'+
@@ -449,7 +449,7 @@ h+='<section class="card rv"><div class="card-b reg-tools">'+
 '<select class="sel" data-ch="reg-proj" aria-label="Проект"><option value="">Все проекты</option>'+Object.keys(projs).sort((a,b)=>a.localeCompare(b,'ru')).map(p=>'<option value="'+ea(p)+'"'+(f.proj===p?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+
 '<button class="btn"'+A('rec-new')+'>'+ico('plus',15)+'Запись</button>'+
 '<button class="btn"'+A('reg-export')+'>'+ico('dl',15)+'CSV</button></div>'+
-'<div class="reg-row2">'+RORDER.map(r=>'<button class="f-chip'+(f.res.indexOf(r)>=0?' on':'')+""+'" style="--rc:'+RMETA[r].c+'"'+A('reg-res','data-r="'+ea(r)+'"')+'><i></i>'+esc(r)+'<b>'+(counts[r]||0)+'</b></button>').join('')+
+'<div class="reg-row2">'+RORDER.map(r=>'<button class="f-chip'+(f.res.indexOf(r)>=0?' on':'')+'" style="--rc:'+RMETA[r].c+'"'+A('reg-res','data-r="'+ea(r)+'"')+'><i></i>'+esc(r)+'<b>'+(counts[r]||0)+'</b></button>').join('')+
 '<button class="btn sm ghost"'+A('reg-clear')+'>'+ico('refresh',13)+'Сброс</button></div>'+
 viewChips()+
 '</div></section>';
