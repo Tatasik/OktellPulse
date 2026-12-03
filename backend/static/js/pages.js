@@ -168,29 +168,59 @@ function periodSummary(){
 }
 
 function mapServerEpisode(se) {
+    // Поля сервера: employee, event_count, missed_count, deleted_count, avg_reaction_sec, extra (json)
     return {
         id: se.id,
         sev: se.severity,
         rule: se.rule,
-        emp: se.employee_name || String(se.employee_id),
+        emp: se.employee || String(se.employee_id),
         day: se.day,
         start: new Date(se.start_ts).getTime(),
         end: new Date(se.end_ts).getTime(),
-        count: se.count || 0,
-        skip: se.skip || 0,
-        del: se.del || 0,
-        avg: se.avg || 0,
+        count: se.event_count || 0,
+        skip: se.missed_count || 0,
+        del: se.deleted_count || 0,
+        avg: se.avg_reaction_sec || 0,
         srcOut: se.src_out || 0,
         srcMis: se.src_mis || 0,
         projs: se.projects || [],
-        ids: se.call_ids || []
+        ids: se.call_ids || [],
+        extra: (se.extra && typeof se.extra === 'object') ? se.extra : {}
     };
+}
+
+// Маппинг клиентских имён порогов (S.settings) в серверные (SettingsIn: window_min, rapid_sec, purge_pct, min_events)
+function settingsToServer(st) {
+    return {
+        window_min: st.window,
+        burst: st.burst,
+        critical: st.critical,
+        rapid_sec: st.rapid,
+        purge_pct: st.purge,
+        min_events: st.minAct,
+        exclude_managers: st.exclude_managers === undefined ? true : !!st.exclude_managers,
+        rules: st.rules || { burst: true, rapid: true, chain: true, purge: true }
+    };
+}
+
+// Обратный маппинг: серверные имена порогов -> клиентские ключи S.settings
+function settingsFromServer(srv, cur) {
+    return Object.assign({}, cur, {
+        window: srv.window_min,
+        burst: srv.burst,
+        critical: srv.critical,
+        rapid: srv.rapid_sec,
+        purge: srv.purge_pct,
+        minAct: srv.min_events,
+        exclude_managers: !!srv.exclude_managers,
+        rules: Object.assign({ burst: true, rapid: true, chain: true, purge: true }, srv.rules || {})
+    });
 }
 
 function renderDetectorUI(episodes) {
     D.episodes = episodes;
     D.crit = episodes.filter(e => e.sev === 'critical').length;
-    
+
     const chipEps = $('#det-chip-eps');
     if (chipEps) chipEps.innerHTML = ico('radar', 13) + ' эпизодов: ' + episodes.length;
     const chipCrit = $('#det-chip-crit');
@@ -198,8 +228,8 @@ function renderDetectorUI(episodes) {
 
     const list = $('#ep-list');
     if (list) {
-        list.innerHTML = episodes.length 
-            ? '<div class="ep-list">' + episodes.map(epRow).join('') + '</div>' 
+        list.innerHTML = episodes.length
+            ? '<div class="ep-list">' + episodes.map(epRow).join('') + '</div>'
             : '<div class="empty-mini ok">' + ico('check', 20) + '<span>Ничего подозрительного при текущих порогах.</span></div>';
     }
     const rules = $('.rules');
@@ -211,12 +241,12 @@ function renderDetectorUI(episodes) {
 async function loadDetectorData() {
     const list = $('#ep-list');
     if (list) list.innerHTML = '<div class="empty-mini"><span class="spin"></span> Загружаем эпизоды...</div>';
-    
+
     try {
-        // 1. Читаем актуальные пороги с сервера
+        // 1. Читаем актуальные пороги с сервера (серверные имена -> клиентские ключи)
         const settings = await apiFetch('/api/v1/detector/settings');
         if (settings) {
-            S.settings = { ...S.settings, ...settings };
+            S.settings = settingsFromServer(settings, S.settings);
             ['window', 'burst', 'critical', 'rapid', 'purge', 'minAct'].forEach(k => {
                 const el = $('#thr-' + k);
                 if (el) {
@@ -238,7 +268,7 @@ async function loadDetectorData() {
         const epsRes = await apiFetch(`/api/v1/detector/episodes?from=${from}&to=${to}`);
         const rawEps = epsRes.items || epsRes || [];
         const episodes = rawEps.map(mapServerEpisode);
-        
+
         renderDetectorUI(episodes);
         save(); // Сохраняем обновлённые S.settings локально для консистентности
     } catch (err) {
@@ -256,7 +286,7 @@ function updateDetector() {
         try {
             await apiFetch('/api/v1/detector/settings', {
                 method: 'PUT',
-                body: JSON.stringify(S.settings)
+                body: JSON.stringify(settingsToServer(S.settings))
             });
             await loadDetectorData(); // Сервер уже пересчитал эпизоды, забираем свежие
             toast('Пороги сохранены и эпизоды пересчитаны', 'ok');
@@ -279,7 +309,7 @@ function pageDetector() {
         '<section class="card rv sticky"><header class="card-h">' + ico('filter', 16) + '<h3>Пороги детектора</h3></header><div class="card-b">' + thresholdsPanel() + '</div></section>' +
         '<section class="card rv"><header class="card-h">' + ico('copy', 16) + '<h3>Сводка периода</h3></header><div class="card-b"><p class="summary" id="det-summary">' + esc(periodSummary()) + '</p><div class="row-btns"><button class="btn"' + A('copy-period') + '>' + ico('copy', 15) + 'Скопировать</button><button class="btn"' + A('export-eps') + '>' + ico('dl', 15) + 'CSV</button></div></div></section>' +
         '</div></div>';
-    
+
     // Триггерим загрузку серверных данных сразу после отрисовки оболочки
     setTimeout(() => loadDetectorData(), 0);
     return h;
@@ -317,11 +347,11 @@ async function openEpisode(id) {
     }
     snd('click');
     openDrawer('Загрузка эпизода...', '<div class="empty-mini"><span class="spin"></span> Загружаем детали эпизода...</div>', '<button class="btn" data-action="drawer-close">Закрыть</button>');
-    
+
     try {
         const unmask = showFull() ? 1 : 0;
         const res = await apiFetch(`/api/v1/detector/episodes/${id}?unmask=${unmask}`);
-        
+
         // Внедряем серверные события в объект эпизода, чтобы старые функции отрисовки работали без изменений
         if (res.events && Array.isArray(res.events)) {
             e.serverEvents = res.events.map(c => ({
@@ -335,7 +365,7 @@ async function openEpisode(id) {
                 phone: c.phone || '—'
             }));
         }
-        
+
         const sv = SEV[e.sev] || SEV.critical;
         const body = '<div class="ep-dr-top" style="--sc:' + sv.c + '"><span class="sev-chip big" style="--sc:' + sv.c + '">' + sv.n + '</span><span class="ep-rule">' + ico(RULES[e.rule].ic, 14) + RULES[e.rule].n + '</span></div>' +
             '<h4 class="dr-emp">' + esc(e.emp) + '</h4><div class="dr-sub">' + dFull(e.start) + ' · <b class="mono">' + tHM(e.start) + '–' + tHM(e.end) + '</b> · ' + esc(epDesc(e)) + '</div>' +
@@ -343,10 +373,10 @@ async function openEpisode(id) {
             '<div class="src-chips"><span class="mini-chip">' + ico('phone', 12) + ' исходящие: ' + (e.srcOut || 0) + '</span><span class="mini-chip">' + ico('alert', 12) + ' пропущенные: ' + (e.srcMis || 0) + '</span>' + (e.projs || []).map(p => '<span class="mini-chip">' + esc(p) + '</span>').join('') + '</div>' +
             '<div class="dr-sec-t">Хронология окна</div>' + epTimeline(e) +
             '<div class="dr-sec-t">События эпизода</div>' + epEventsTable(e);
-            
-        const foot = (isStaff() ? '<button class="btn" data-action="ep-registry" data-emp="' + esc(e.emp) + '" data-day="' + e.day + '">' + ico('rows', 15) + 'В реестр</button>' : '') + 
+
+        const foot = (isStaff() ? '<button class="btn" data-action="ep-registry" data-emp="' + esc(e.emp) + '" data-day="' + e.day + '">' + ico('rows', 15) + 'В реестр</button>' : '') +
             '<button class="btn" data-action="ep-export" data-id="' + e.id + '">' + ico('dl', 15) + 'CSV</button><button class="btn btn-prime" data-action="ep-copy" data-id="' + e.id + '">' + ico('copy', 15) + 'Служебная сводка</button>';
-            
+
         openDrawer('Разбор эпизода', body, foot, true);
     } catch (err) {
         closeDrawer();
@@ -481,7 +511,7 @@ function repList(){
 if(!S.reports.length)return emptyMini('Отчётов пока нет — загрузите первый CSV');
 return '<div class="rep-rows">'+S.reports.slice().sort((a,b)=>b.up-a.up).map(r=>{
 const rt=RTYPES[r.type]||RTYPES.manual;
-return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+(r.seed?' · <em class="mini-chip">демо</em>':'')+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'"')+TT('Удалить отчёт|Вместе со всеми его записями. Можно отменить.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
+return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+(r.seed?' · <em class="mini-chip">демо</em>':'')+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'""')+TT('Удалить отчёт|Вместе со всеми его записями. Можно отменить.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
 }).join('')+'</div>';
 }
 function empStats(name){
