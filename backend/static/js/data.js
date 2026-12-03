@@ -173,7 +173,7 @@ applyPreset = function (p) {
   else if (p === 'last7') {
     const d = new Date(b.max + 'T12:00:00'); d.setDate(d.getDate() - 6);
     S.ui.from = dayKey(d.getTime()); S.ui.to = b.max;
-  } else if (p === 'peak') { S.ui.from = '2026-11-23'; S.ui.to = '2026-11-23'; }
+  }
   S.ui.preset = p; save();
   loadServerData(true);
 };
@@ -183,6 +183,48 @@ enterApp = async function () {
   await loadServerData(false);
   _enterApp();
 };
+
+/* ---------- эпизоды детектора с сервера (§8.3: клиентский detect() удалён) ---------- */
+let EPS_LOADED = false, EPS_LOADING = false;
+async function loadEpisodes() {
+  if (!SESS || EPS_LOADING) return;
+  if (S.ui.route === 'detector') return; // страница детектора обновляет себя через loadDetectorData()
+  EPS_LOADING = true;
+  try {
+    const f = S.ui.from || '', t = S.ui.to || '';
+    const res = await apiFetch('/api/v1/detector/episodes' + (f && t ? '?from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t) : ''));
+    const eps = ((res && res.items) || []).map(mapServerEpisode);
+    D.episodes = eps;
+    D.crit = eps.filter(e => e.sev === 'critical').length;
+    EPS_LOADED = true;
+    updateEpisodesDOM(eps);
+  } catch (e) { /* бейдж и ленты останутся в текущем состоянии */ }
+  EPS_LOADING = false;
+}
+function updateEpisodesDOM(eps) {
+  const badge = $('#nav-crit');
+  if (badge) {
+    const n = eps.filter(e => e.sev !== 'medium').length;
+    badge.textContent = String(n);
+    badge.style.display = n > 0 ? '' : 'none';
+  }
+  const feed = $('#ov-eps');
+  if (feed) feed.innerHTML = feedEps();
+  const kpiVal = $('#eps'), kpiSub = $('#sub-eps');
+  if (kpiVal) {
+    kpiVal.textContent = fmtInt(eps.length);
+    kpiVal.removeAttribute('data-cnt');
+  }
+  if (kpiSub) kpiSub.textContent = 'критических: ' + D.crit + ' · нажмите для разбора';
+  const meBox = $('#me-eps');
+  if (meBox) {
+    const name = meName();
+    ME_EPS = eps.filter(e => e.emp === name);
+    meBox.innerHTML = ME_EPS.length
+      ? '<div class="ep-list">' + ME_EPS.map(epRow).join('') + '</div>'
+      : '<div class="empty-mini ok">' + ico('check', 20) + '<span>Аномалий в вашей работе не найдено.</span></div>';
+  }
+}
 
 const _handleFiles = handleFiles;
 handleFiles = function (files) {
@@ -234,8 +276,8 @@ ACT['imp-confirm'] = async function () {
     if (r.warnings && r.warnings.length) toast('Предупреждений: ' + r.warnings.length, 'warn');
     if (r.employees && r.employees.new && r.employees.new.length)
       toast('Новых сотрудников в справочнике: ' + r.employees.new.length, 'info');
-    const crit = D ? D.crit : 0;
-    if (crit > 0) { snd('alert'); toast('Детектор: критических эпизодов — ' + crit, 'bad', { label: 'Открыть', fn: () => go('detector') }); }
+    const eps = +pick(r, ['episodes'], 0) || 0;
+    if (eps > 0) { snd('alert'); toast('Детектор пересчитан: эпизодов за затронутые дни — ' + eps, 'warn', { label: 'Открыть', fn: () => go('detector') }); }
   } catch (e) {
     if (btn) { btn.disabled = false; btn.innerHTML = ico('upload', 15) + 'Импортировать'; }
     if (e.status === 401) { doLogout('expired'); return; }
@@ -343,10 +385,8 @@ CH['user-excl'] = async function (el) {
   }
 };
 
-/* ---------- локальные разрушающие операции отключены ---------- */
+/* ---------- серверные операции ---------- */
 ACT['data-refresh'] = function () { snd('click'); loadServerData(true).then(() => toast('Данные перечитаны с сервера', 'ok')); };
-ACT['wipe'] = function () { toast('База теперь общая и живёт на сервере. Удаляйте отчёты по одному в истории загрузок.', 'warn'); };
-ACT['demo-reset'] = function () { toast('Демо-сброс отключён: данные на сервере. Удалите отчёты вручную, если нужно очистить базу.', 'warn'); };
 
 /* ---------- старт ---------- */
 if (S) save();
