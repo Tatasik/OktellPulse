@@ -129,15 +129,15 @@ chip(ico('check',13)+' активных: <span id="adm-active">'+active+'</span>
 chip(ico('lock',13)+' отключено: <span id="adm-off">'+off+'</span>','#ffd166'));
 const tab=S.ui.adminTab||'staff';
 h+='<div class="tabs rv">'+
-'<button class="tab'+(tab==='staff'?' act':'')+'"'+A('admin-tab','data-t="staff"')+'>'+ico('users',15)+'Персонал</button>'+
-'<button class="tab'+(tab==='log'?' act':'')+'"'+A('admin-tab','data-t="log"')+'>'+ico('rows',15)+'Журнал доступа<em class="n-cnt" id="audit-count">'+(SRV.audit?SRV.audit.length:'…')+'</em></button>'+
-'<button class="tab'+(tab==='scheme'?' act':'')+'"'+A('admin-tab','data-t="scheme"')+'>'+ico('server',15)+'Схема авторизации</button>'+
+'<button class="tab'+(tab==='staff'?' act':'')+""+'"'+A('admin-tab','data-t="staff"')+'>'+ico('users',15)+'Персонал</button>'+
+'<button class="tab'+(tab==='log'?' act':'')+""+'"'+A('admin-tab','data-t="log"')+'>'+ico('rows',15)+'Журнал доступа<em class="n-cnt" id="audit-count">'+(SRV.audit?SRV.audit.length:'…')+'</em></button>'+
+'<button class="tab'+(tab==='scheme'?' act':'')+""+'"'+A('admin-tab','data-t="scheme"')+'>'+ico('server',15)+'Схема авторизации</button>'+
 '</div>';
 if(tab==='staff'){
 h+='<section class="card rv"><div class="card-b reg-tools"><div class="reg-row1">'+
 '<div class="search">'+ico('search',16)+'<input class="inp" id="staff-q" data-inp="staff-q" placeholder="Поиск: имя или логин…" value="'+ea(S.ui.staffQ||'')+'"></div>'+
 '<select class="sel" data-ch="staff-role" aria-label="Роль"><option value="">Все роли</option>'+['admin','manager','operator'].map(r=>'<option value="'+r+'"'+(S.ui.staffRole===r?' selected':'')+'>'+ROLE[r].n+'</option>').join('')+'</select>'+
-'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+'" style="--rc:#ffd166"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
+'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+""+'" style="--rc:#ffd166"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
 '<button class="btn"'+A('srv-refresh')+'>'+ico('refresh',15)+'Обновить</button>'+
 '<button class="btn btn-prime"'+A('user-new')+'>'+ico('userPlus',15)+'Добавить учётную запись</button></div>'+
 '<p class="thr-note">Пароли хранятся только как хеш Argon2id. Отключение учётной записи завершает её сессии. Сервер не позволит понизить или удалить последнего активного администратора.</p>'+
@@ -147,7 +147,7 @@ h+='<section class="card rv"><header class="card-h">'+ico('shield',16)+'<h3>Уч
 const f=S.ui.auditFilter||'all';
 const names={all:'Все',login:'Входы и выходы',fail:'Ошибки входа',staff:'Персонал',pass:'Пароли',phone:'Номера'};
 h+='<section class="card rv"><header class="card-h">'+ico('rows',16)+'<h3>Журнал доступа</h3><span class="card-hint">последние 200 записей с сервера · показаны первые 120 по фильтру</span></header><div class="card-b">'+
-'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+'" style="--rc:#19c8ff"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
+'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+""+'" style="--rc:#19c8ff"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
 '<span class="flex1"></span><button class="btn sm"'+A('srv-refresh')+'>'+ico('refresh',14)+'Обновить</button><button class="btn sm"'+A('log-export')+'>'+ico('dl',14)+'CSV</button></div>'+
 '<div id="audit-table">'+auditBody()+'</div>'+
 '<p class="thr-note">'+ico('shield',13)+' Журнал append-only: изменение и удаление записей запрещены триггером PostgreSQL. Очистка через интерфейс невозможна.</p>'+
@@ -182,7 +182,7 @@ const created=srvDate(u.created_at),last=srvDate(u.last_login_at);
 const body='<div class="form">'+
 '<label class="fld"><span>ФИО сотрудника</span><input class="inp" id="uf-name" value="'+ea(u.full_name)+'" maxlength="60"></label>'+
 '<div class="fld-2"><label class="fld"><span>Логин (не изменяется)</span><div class="ro mono">'+esc(u.login)+'</div></label>'+
-'<label class="fld"><span>Роль</span><select class="sel" id="uf-role">'+['operator','manager','admin'].map(r=>'<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+ROLE[r].n+'</option>').join('')+'</select></label></div>'+
+'<label class="fld"><span>Роль</span><select class="sel" id="uf-role">'+['admin','manager','operator'].map(r=>'<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+ROLE[r].n+'</option>').join('')+'</select></label></div>'+
 '<label class="ck-line big"><input type="checkbox" id="uf-active"'+(u.active?' checked':'')+'><i></i>Доступ включён</label>'+
 '<p class="thr-note">'+ico('shield',13)+' Отключение завершает все сессии пользователя. Нельзя понизить или отключить последнего активного администратора — сервер проверяет это.</p>'+
 '<div class="dr-meta">Создан: '+(created?dFull(created)+' '+tHM(created):'—')+' · последний вход: '+(last?dFull(last)+' '+tHM(last):'не было')+'</div>'+
@@ -301,7 +301,7 @@ steps.map((s,i)=>'<li><span class="st-num">'+(i+1)+'</span><div><b class="mono">
 '<section class="card span-5 rv"><header class="card-h">'+ico('users',16)+'<h3>Матрица ролей</h3></header><div class="card-b"><table class="tbl matrix"><thead><tr><th>Возможность</th><th>Админ</th><th>Рук.</th><th>Опер.</th></tr></thead><tbody>'+
 matrix.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+yn(r[1])+'</td><td>'+yn(r[2])+'</td><td>'+yn(r[3])+'</td></tr>').join('')+
 '</tbody></table></div></section>'+
-'<section class="card span-12 rv demo-note"><header class="card-h">'+ico('alert',16)+'<h3>Текущий этап и что дальше</h3></header><div class="card-b"><p>Этап 2 завершён: авторизация, учётные записи и журнал работают на сервере (<b>FastAPI + PostgreSQL</b>). Аналитические данные — звонки, отчёты, детектор — пока живут в демо-хранилище браузера: <b>этап 3</b> перенесёт их в общую базу, <b>этап 4</b> сделает маскирование номеров серверным с аудитом каждого просмотра. Интерфейс, роли и разделы остаются теми же.</p></div></section>'+
+'<section class="card span-12 rv demo-note"><header class="card-h">'+ico('server',16)+'<h3>Серверный контур и что дальше</h3></header><div class="card-b"><p>Продакшен готов: авторизация, учётные записи, журнал доступа и аналитические данные работают на сервере (<b>FastAPI + PostgreSQL</b>). Импорт CSV, пересчёт эпизодов детектора, маскирование номеров и запись всех действий в журнал выполняются сервером. Интерфейс, роли и разделы остаются прежними; дальше — политика хранения данных и резервное копирование.</p></div></section>'+
 '</div>';
 }
 /* ---------- team page: справочник + привязка учёток по ФИО ---------- */
@@ -405,7 +405,7 @@ function pageTeam() {
 
     tbody += '<tr data-emp="' + ea(e.name) + '">' +
       '<td><div class="emp-cell"><span class="ava" style="--ah:' + hue + '">' + initials(e.name) + '</span><b>' + esc(e.name) + '</b>' +
-      (MANAGERS.indexOf(e.name) >= 0 ? '<span class="mini-chip mgr">лидер</span>' : '') + '</div></td>' +
+      (e.role !== 'operator' ? '<span class="mini-chip mgr">рук.</span>' : '') + '</div></td>' +
       '<td>' + roleBadge(e.role) + '</td>' +
       '<td class="mono">' + st.total + '</td>' +
       '<td class="mono">' + (st.bad > 0 ? '<span class="bad-n">' + st.bad + ' · ' + fmtPct(pct(st.bad, st.total)) + '</span>' : '0') + '</td>' +
