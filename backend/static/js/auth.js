@@ -48,8 +48,7 @@ const phoneView=p=>{const s=String(p==null||p===''?'—':p);return (window.SRV_M
 const ROLE={admin:{n:'Администратор',c:'#ffd166',ic:'shield'},manager:{n:'Руководитель',c:'#4d7dff',ic:'users'},operator:{n:'Оператор',c:'#19c8ff',ic:'user'}};
 const roleBadge=r=>{const m=ROLE[r]||ROLE.operator;return '<span class="role-badge" style="--rb:'+m.c+'">'+ico(m.ic,12)+m.n+'</span>';};
 const accessChip=u=>u.active?'<span class="acc-chip ok">'+ico('check',12)+'Активен</span>':'<span class="acc-chip off">'+ico('lock',12)+'Отключён</span>';
-/* Локальный журнал демо-данных (маска, импорт). Серверный журнал — во вкладке «Журнал доступа». */
-function audit(type,actor,target,detail){S.audit.unshift({id:nid(),t:Date.now(),type:type,actor:actor||'—',target:target||'',detail:detail||''});if(S.audit.length>400)S.audit.length=400;save();}
+/* §8.3: локальный журнал удалён — журнал доступа ведётся сервером (/api/v1/audit) */
 const AUD={login_ok:{n:'Успешный вход',c:'#2fe089'},login_fail:{n:'Ошибка входа',c:'#ff3b5c'},login_denied:{n:'Вход запрещён',c:'#ff9f2e'},logout:{n:'Выход',c:'#5b7a9d'},session_expired:{n:'Сессия истекла',c:'#ffd166'},user_create:{n:'Сотрудник создан',c:'#19c8ff'},user_update:{n:'Профиль изменён',c:'#4d7dff'},user_delete:{n:'Сотрудник удалён',c:'#ff3b5c'},access_grant:{n:'Доступ выдан',c:'#2fe089'},access_revoke:{n:'Доступ отозван',c:'#ff9f2e'},pass_reset:{n:'Пароль сброшен',c:'#8f6bff'},pass_change:{n:'Пароль изменён',c:'#8f6bff'},mask_on:{n:'Маска включена',c:'#2fe089'},mask_off:{n:'Маска снята',c:'#ff9f2e'}};
 function allowedRoutes(){const u=me();if(!u)return[];if(u.role==='operator')return['me'];const r=['overview','detector','registry','import','team','me'];if(u.role==='admin')r.push('admin');return r;}
 /* ---------- boot splash ---------- */
@@ -67,8 +66,8 @@ $('#login').innerHTML=
 '<h2 class="lg-title">Контроль смены.<br>Без ручной рутины.</h2>'+
 '<p class="lg-sub">Отчёты Oktell превращаются в дашборды, а детектор сам находит массовые сбросы задач. Администратор управляет персоналом, руководитель видит всех и может снимать маску номеров, оператор — только свои показатели.</p>'+
 '<svg class="ecg" viewBox="0 0 520 90" preserveAspectRatio="none" aria-hidden="true"><path class="ecg-base" d="M0 55 H120 L138 55 150 20 164 78 178 40 190 55 H260 L276 55 288 30 300 70 312 55 H520"/><path class="ecg-run" d="M0 55 H120 L138 55 150 20 164 78 178 40 190 55 H260 L276 55 288 30 300 70 312 55 H520"/></svg>'+
-'<div class="lg-stats"><span><b class="mono">'+fmtInt(S.calls.length)+'</b>событий в базе</span><span><b class="mono">'+S.reports.length+'</b>отчётов</span><span><b class="mono">Argon2id</b>хеши паролей</span></div>'+
-'<div class="lg-foot">'+ico('shield',14)+' Серверный контур: авторизация — FastAPI + PostgreSQL, сессия — httpOnly-cookie. Аналитические данные пока локальные (этап 3 перенесёт их в общую базу).</div>'+
+'<div class="lg-stats"><span><b class="mono">FastAPI</b>сервер приложения</span><span><b class="mono">PostgreSQL</b>общая база отчётов</span><span><b class="mono">Argon2id</b>хеши паролей</span></div>'+
+'<div class="lg-foot">'+ico('shield',14)+' Серверный контур: FastAPI + PostgreSQL, сессия — httpOnly-cookie. Все отчёты, события и эпизоды детектора хранятся в общей базе на сервере.</div>'+
 '</div>'+
 '<div class="lg-card-wrap"><div class="lg-card" id="lg-card">'+
 '<button class="btn-ic sound lg-sound'+(S.ui.sound?' on':'')+'"'+A('sound')+' aria-label="Звук">'+ico(S.ui.sound?'vol':'mute',18)+'</button>'+
