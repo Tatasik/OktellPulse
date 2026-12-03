@@ -143,43 +143,10 @@ const foot='<button class="btn"'+A('imp-cancel')+'>Отмена</button><span cl
 openDrawer('Предпросмотр · '+esc(file.name),body,foot,true);
 });
 }
-function impConfirm(){
-const c=TQ.cur;if(!c||!c.type||c.dupExact)return;
-const before=D.episodes.map(e=>e.id);
-const built=c.type==='hourly'||c.type==='ops'?buildRecords(c.parsed,c.type,c.day):c.built;
-const rid=nid();
-const rep={id:rid,name:c.name,type:c.type,up:Date.now(),rows:built.recs.length,from:built.from||c.day,to:built.to||c.day,seed:false,hash:c.hash};
-S.reports.push(rep);
-built.recs.forEach(r=>{r.id=nid();r.rid=rid;
-if(c.type==='out'||c.type==='missed')S.calls.push(r);
-else if(c.type==='hourly')S.hourly.push(r);
-else if(c.type==='ops')S.ops.push(r);
-else if(c.type==='status')S.status.push(r);});
-const freshUsers=[];
-built.emps.forEach(n=>{if(!empByName(n)){S.users.push({id:nid(),name:n,role:MANAGERS.indexOf(n)>=0?'manager':'operator',active:true,excluded:MANAGERS.indexOf(n)>=0,created:Date.now(),lastLogin:null});freshUsers.push(n);}});
-if(freshUsers.length)audit('user_create',me()?me().name:'Импорт',freshUsers.join(', '),'Автодобавление в справочник сотрудников из CSV');
-save();computeDerived();
-const fresh=D.episodes.filter(e=>before.indexOf(e.id)<0);
-const crit=fresh.filter(e=>e.sev==='critical').length;
-snd('ok');
-toast('Импортировано: '+built.recs.length+' записей из «'+c.name+'»','ok');
-if(freshUsers.length)toast('В справочник добавлено сотрудников: '+freshUsers.length+'. Учётные записи создаются в админ-панели.','info');
-if(crit>0){snd('alert');toast('Детектор: '+crit+' новых критических эпизодов! Откройте вкладку «Детектор».','bad',{label:'Открыть',fn:()=>go('detector')});}
-else if(fresh.length>0)toast('Детектор: новых эпизодов — '+fresh.length,'warn');
-closeDrawer();render();
-if(TQ.queue.length){const next=TQ.queue.shift();setTimeout(()=>previewFile(next),350);}
-}
 /* ---------- CSV export (экранирование + защита от formula injection) ---------- */
 const csvSafe=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;if(/[";\n\r]/.test(s))s='"'+s.replace(/"/g,'""')+'"';return s;};
 const csvCalls=arr=>['Дата;Время;Сотрудник;Проект;Задача;Результат;Реакция (сек);Номер'].concat(arr.map(c=>[dFull(c.t),tTime(c.t),c.emp,c.proj,c.task,c.res,c.rea,phoneView(c.phone)].map(csvSafe).join(';'))).join('\n');
 const csvEps=eps=>['Серьёзность;Сотрудник;Дата;Начало;Конец;Правило;Событий;Пропусков;Удалений;Ср.реакция (с);Проекты'].concat(eps.map(e=>[SEV[e.sev].n,e.emp,dFull(e.start),tHM(e.start),tHM(e.end),RULES[e.rule].n,e.count,e.skip,e.del,e.avg.toFixed(1).replace('.',','),e.projs.join(', ')].map(csvSafe).join(';'))).join('\n');
-/* ---------- confirm drawers ---------- */
-function confirmReset(){
-openDrawer('Сброс к демо-данным','<p class="confirm-txt">Локальные аналитические данные будут заменены исходным демо-набором (5 отчётов, 509 событий). Ваши импорты, виды и настройки детектора будут потеряны. Учётные записи и журнал на сервере не затрагиваются — выходить из системы не потребуется.</p>','<button class="btn"'+A('drawer-close')+'>Отмена</button><button class="btn danger"'+A('demo-reset-yes')+'>'+ico('refresh',15)+'Сбросить</button>');
-}
-function confirmWipe(){
-openDrawer('Очистить базу','<p class="confirm-txt">Все локальные отчёты и события будут удалены. Справочник сотрудников, учётные записи на сервере и журнал доступа останутся. Действие можно отменить в уведомлении.</p>','<button class="btn"'+A('drawer-close')+'>Отмена</button><button class="btn danger"'+A('wipe-yes')+'>'+ico('trash',15)+'Очистить</button>');
-}
 /* ---------- actions ---------- */
 const ACT={
 'nav':el=>{const r=el.getAttribute('data-r');if(allowedRoutes().indexOf(r)<0){toast('Недостаточно прав для этого раздела','warn');return;}if(r!=='me')S.ui.preview=null;snd('click');document.body.classList.remove('nav-open');$('#scrim').classList.remove('show');go(r);},
@@ -227,7 +194,6 @@ const ACT={
 'reg-sel':el=>{const id=+el.getAttribute('data-id');const f=S.ui.reg;const i=f.sel.indexOf(id);if(i>=0)f.sel.splice(i,1);else f.sel.push(id);updateReg();},
 'reg-sel-all':()=>{const f=S.ui.reg;const all=regFiltered();const rows=all.slice((f.page-1)*f.per,f.page*f.per);const every=rows.length>0&&rows.every(c=>f.sel.indexOf(c.id)>=0);rows.forEach(c=>{const i=f.sel.indexOf(c.id);if(every&&i>=0)f.sel.splice(i,1);if(!every&&i<0)f.sel.push(c.id);});updateReg();},
 'reg-sel-clear':()=>{S.ui.reg.sel=[];updateReg();},
-'reg-bulk-del':()=>{const f=S.ui.reg;const n=f.sel.length;if(!n)return;const removed=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);S.calls=S.calls.filter(c=>f.sel.indexOf(c.id)<0);f.sel=[];snd('del');commit();pushUndo('Удалено записей: '+n,()=>{S.calls=S.calls.concat(removed);commit();});},
 'reg-export':()=>{const arr=regFiltered();if(!arr.length){toast('Нечего выгружать','warn');return;}download('oktell_events.csv',csvCalls(arr));toast('Выгружено строк: '+arr.length+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');},
 'reg-export-sel':()=>{const f=S.ui.reg;const arr=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);if(!arr.length){toast('Нечего выгружать','warn');return;}download('oktell_selected.csv',csvCalls(arr));toast('Выгружено строк: '+arr.length+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');},
 'reg-page':el=>{S.ui.reg.page+=+el.getAttribute('data-d');snd('click');updateReg();},
@@ -237,13 +203,6 @@ const ACT={
 'reg-clear-report':()=>{S.ui.reg.report=null;commit();},
 'rec-open':el=>openRecord(+el.getAttribute('data-id')),
 'rec-new':()=>openNewRecord(),
-'rec-save':el=>{const id=+el.getAttribute('data-id');const c=S.calls.find(x=>x.id===id);if(!c)return;const o=readRecForm();c.t=o.t;c.emp=o.emp;c.proj=o.proj;c.task=o.task;c.res=o.res;c.rea=o.rea;snd('ok');closeDrawer();commit();toast('Запись обновлена','ok');},
-'rec-del':el=>{const id=+el.getAttribute('data-id');const c=S.calls.find(x=>x.id===id);if(!c)return;S.calls=S.calls.filter(x=>x.id!==id);snd('del');closeDrawer();commit();pushUndo('Запись удалена',()=>{S.calls.push(c);commit();});},
-'rec-create':()=>{const o=readRecForm();let rep=S.reports.find(r=>r.type==='manual');if(!rep){rep={id:nid(),name:'Ручные записи',type:'manual',up:Date.now(),rows:0,from:dayKey(o.t),to:dayKey(o.t),seed:false};S.reports.push(rep);}
-rep.rows++;rep.from=rep.from<dayKey(o.t)?rep.from:dayKey(o.t);rep.to=rep.to>dayKey(o.t)?rep.to:dayKey(o.t);
-const ph=$('#rf-phone')?$('#rf-phone').value:'';const raw=String(ph).replace(/\D/g,'');
-S.calls.push({id:nid(),rid:rep.id,t:o.t,phone:raw||'—',emp:o.emp,proj:o.proj,task:o.task,res:o.res,rea:o.rea,src:'manual'});
-snd('ok');closeDrawer();commit();toast('Запись создана','ok');},
 'view-form':()=>{S.ui.viewForm=!S.ui.viewForm;commit();if(S.ui.viewForm)setTimeout(()=>{const i=$('#view-name');if(i)i.focus();},60);},
 'view-save':()=>{const i=$('#view-name');const name=i?i.value.trim():'';if(!name){toast('Введите название вида','warn');return;}
 const f=S.ui.reg;S.views.push({id:'v'+nid(),name:name,f:{q:f.q,emp:f.emp,proj:f.proj,res:f.res.slice(),report:f.report,day:f.day}});S.ui.viewForm=false;snd('ok');commit();toast('Вид «'+name+'» сохранён','ok');},
@@ -251,17 +210,6 @@ const f=S.ui.reg;S.views.push({id:'v'+nid(),name:name,f:{q:f.q,emp:f.emp,proj:f.
 'view-del':el=>{const id=el.getAttribute('data-id');const v=S.views.find(x=>x.id===id);if(!v)return;S.views=S.views.filter(x=>x.id!==id);commit();pushUndo('Вид «'+(v?v.name:'')+'» удалён',()=>{if(v)S.views.push(v);commit();});},
 'tpl':el=>{const f=FORMATS.find(x=>x.t===el.getAttribute('data-t'));if(!f)return;download('template_'+f.t+'.csv',f.sig+'\n'+f.sample+'\n');toast('Шаблон скачан','ok');},
 'rep-view':el=>{const id=+el.getAttribute('data-id');S.ui.reg={q:'',emp:'',proj:'',res:[],report:id,day:null,sort:'t',dir:-1,page:1,per:25,sel:[]};go('registry');},
-'rep-del':el=>{const id=+el.getAttribute('data-id');const rep=S.reports.find(r=>r.id===id);if(!rep)return;
-const snap={rep:rep,calls:S.calls.filter(c=>c.rid===id),hourly:S.hourly.filter(c=>c.rid===id),ops:S.ops.filter(c=>c.rid===id),status:S.status.filter(c=>c.rid===id)};
-S.reports=S.reports.filter(r=>r.id!==id);S.calls=S.calls.filter(c=>c.rid!==id);S.hourly=S.hourly.filter(c=>c.rid!==id);S.ops=S.ops.filter(c=>c.rid!==id);S.status=S.status.filter(c=>c.rid!==id);
-snd('del');commit();
-pushUndo('Отчёт «'+rep.name+'» удалён ('+snap.calls.length+' событий)',()=>{S.reports.push(snap.rep);S.calls=S.calls.concat(snap.calls);S.hourly=S.hourly.concat(snap.hourly);S.ops=S.ops.concat(snap.ops);S.status=S.status.concat(snap.status);commit();});},
-'demo-reset':()=>confirmReset(),
-'demo-reset-yes':()=>{const snd0=S.ui.sound;S=buildSeeds();S.ui.sound=snd0;save();closeDrawer();snd('ok');commit();toast('Демо-данные восстановлены','ok');},
-'wipe':()=>confirmWipe(),
-'wipe-yes':()=>{const snap={reports:S.reports,calls:S.calls,hourly:S.hourly,ops:S.ops,status:S.status};
-S.reports=[];S.calls=[];S.hourly=[];S.ops=[];S.status=[];closeDrawer();snd('del');commit();
-pushUndo('База очищена',()=>{S.reports=snap.reports;S.calls=snap.calls;S.hourly=snap.hourly;S.ops=snap.ops;S.status=snap.status;commit();});},
 'emp-cab':el=>{if(!isStaff()){toast('Просмотр кабинетов доступен руководителю и администратору','warn');return;}const name=el.getAttribute('data-name');S.ui.preview=name;S.ui.route='me';snd('click');commit();toast('Просмотр кабинета: '+name+' · номера замаскированы','info');},
 'preview-exit':()=>{S.ui.preview=null;S.ui.route='team';snd('click');commit();},
 'li-go':()=>doLogin(),
@@ -285,28 +233,23 @@ pushUndo('База очищена',()=>{S.reports=snap.reports;S.calls=snap.call
 'creds-copy':()=>credsCopy(),
 'log-filter':el=>{S.ui.auditFilter=el.getAttribute('data-f');snd('click');commit();},
 'log-export':()=>exportAuditCSV(),
-'imp-cancel':()=>{closeDrawer();if(TQ.queue.length){const n=TQ.queue.shift();setTimeout(()=>previewFile(n),300);}},
-'imp-confirm':()=>impConfirm()
+'imp-cancel':()=>{closeDrawer();if(TQ.queue.length){const n=TQ.queue.shift();setTimeout(()=>previewFile(n),300);}}
 };
+/* Импорт (imp-confirm), CRUD записей (rec-create/rec-save/rec-del/reg-bulk-del)
+   и удаление отчётов (rep-del/rep-del-yes) определены в data.js — они работают с сервером. */
 /* ---------- change & input handlers ---------- */
 const CH={
 'preset':el=>applyPreset(el.value),
-'from':el=>{if(!el.value)return;S.ui.from=el.value;if(S.ui.from>S.ui.to)S.ui.to=S.ui.from;S.ui.preset='custom';commit();},
-'to':el=>{if(!el.value)return;S.ui.to=el.value;if(S.ui.to<S.ui.from)S.ui.from=S.ui.to;S.ui.preset='custom';commit();},
 'exclude':el=>{S.settings.exclude=el.checked;snd('click');commit();toast(el.checked?'Руководители скрыты из статистики':'Руководители учитываются в статистике','info');},
-'unmask':el=>{if(!isStaff()){toast('Снимать маску могут руководитель и администратор','warn');render();return;}
-S.ui.unmask=!el.checked;
-audit(S.ui.unmask?'mask_off':'mask_on',me().name,'',S.ui.unmask?'Просмотр полных номеров включён':'Маска номеров восстановлена');
-snd(S.ui.unmask?'warn':'click');commit();
-toast(S.ui.unmask?'Маска снята: полные номера видны вам и в экспорте':'Маска номеров включена — номера снова скрыты',S.ui.unmask?'warn':'ok');},
 'rule':el=>{S.settings.rules[el.getAttribute('data-r')]=el.checked;snd('click');updateDetector();},
 'per':el=>{S.ui.reg.per=+el.value;S.ui.reg.page=1;updateReg();},
 'reg-emp':el=>{S.ui.reg.emp=el.value;S.ui.reg.page=1;commit();},
 'reg-proj':el=>{S.ui.reg.proj=el.value;S.ui.reg.page=1;commit();},
-'user-excl':el=>{if(!isStaff()){toast('Недостаточно прав','warn');render();return;}const u=S.users.find(x=>x.id===+el.getAttribute('data-id'));if(!u)return;u.excluded=!el.checked;audit('user_update',me().name,u.name,u.excluded?'исключён из статистики':'возвращён в статистику');snd('click');commit();toast(u.name+(u.excluded?' — исключён из статистики':' — снова в статистике'),'info');},
 'staff-role':el=>{S.ui.staffRole=el.value;commit();},
 'imp-day':el=>{if(!TQ.cur)return;TQ.cur.day=el.value;const p=$('#imp-period');if(p)p.textContent=dShort(new Date(el.value+'T12:00:00').getTime())+'–'+dShort(new Date(el.value+'T12:00:00').getTime());}
 };
+/* Маска (unmask), период (from/to) и флаг «В статистике» (user-excl)
+   обрабатываются в data.js — изменения уходят на сервер. */
 const regQDebounced=debounce(()=>updateReg(),160);
 const staffQDebounced=debounce(()=>{save();updateStaffDOM();},160);
 const INP={
