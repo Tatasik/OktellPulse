@@ -1,15 +1,13 @@
 # Oktell Pulse — серверная версия. Точка входа для новой сессии
 
-> Это снимок проекта и **самодостаточная точка входа для новой сессии**.
-> Читается вместо длинного чата. Читаем §11 «Быстрый старт», потом §8 «Хвосты».
->
-> Репозиторий: https://github.com/Tatasik/OktellPulse
-> Сервер: `/opt/OktellPulse/OktellPulse`, Docker-контейнер `oktell-pulse`
-> (service в compose — **`app`**), порт `8090`.
->
-> Контрольная точка: коммит `c9fc2ef`, тег `working-stage3-b1`.
+Это снимок проекта и самодостаточная точка входа для новой сессии.
+Читается вместо длинного чата. Читаем §11 «Быстрый старт», потом §8 «Хвосты».
 
----
+Репозиторий: https://github.com/Tatasik/OktellPulse
+Сервер: `/opt/OktellPulse/OktellPulse`, Docker-контейнер `oktell-pulse`
+(service в compose — `app`), порт `8090`.
+Контрольная точка: коммит `<SHA>`, тег `working-stage3-b2` (см. §12).
+Версия интерфейса: **v1.3** (в сайдбаре).
 
 ## 0. Статус одной строкой
 
@@ -18,27 +16,39 @@
 | 2 | Серверная авторизация (FastAPI + Argon2id + cookie-сессии + RBAC) | ✅ Готово |
 | 2.5 | Привязка учётка ↔ сотрудник по нормализованному ФИО | ✅ Готово |
 | 3 | Серверные данные + импорт CSV в PostgreSQL | ✅ Готово |
-| 4 | Маскирование номеров на сервере + аудит `mask_off` | ✅ Серверная часть готова |
-| 5 | Детектор аномалий на сервере | 🟡 **B1 (backend) готов; B2 (фронт) НЕ переключён** |
-| 6 | Эксплуатация (тесты/CI/CD/backup/мониторинг) | ⬜ Не начинали |
+| 4 | Маскирование номеров на сервере + аудит `mask_off` | 🟡 Серверная часть готова, ужесточение — 8.4 |
+| 5 (B1) | Детектор аномалий на сервере (правила, пересчёт, эпизоды в БД) | ✅ Готово |
+| 5 (B2) | Фронтенд-детектор на серверных API | ✅ Готово |
+| 8.2 | Автопересчёт детектора после импорта / CRUD | ✅ Реализовано |
+| 8.3 | Удаление демо-наследия (сиды, клиентский `detect()`, `MANAGERS`) | ✅ Реализовано |
+| 6 | Эксплуатация (тесты / CI / backup / мониторинг) | ⬜ Не начинали |
 
-**Главный открытый хвост — B2:** фронтенд-детектор всё ещё считает эпизоды в браузере и хранит пороги в `localStorage`. Нужно переключить его на серверные `/api/v1/detector/*`.
+**Главный открытый хвост теперь — 8.4 (ужесточение маскирования и серверный экспорт) и 8.5 (эксплуатация).**
+Демо-контура в коде больше нет: `localStorage` хранит только настройки интерфейса, все данные и эпизоды приходят с сервера.
 
----
+⚠️ Рефакторинг 8.2/8.3 выполнялся AI-агентом массовыми правками и уже породил одну тихую регрессию (см. §10.1).
+Полный смоук-тест по ролям (§7.1) после него **ещё не проведён** — это первое, что стоит сделать.
 
 ## 1. Что это за проект
 
-Веб-приложение для анализа отчётов колл-центра Oktell: импорт 5 типов CSV, дашборды, детектор диверсий (массовые сбросы/удаления задач), ролевая модель (админ / руководитель / оператор), маскировка номеров клиентов с аудитом.
+Веб-приложение для анализа отчётов колл-центра Oktell: импорт 5 типов CSV, дашборды, детектор диверсий
+(массовые сбросы/удаления задач), ролевая модель (админ / руководитель / оператор), маскировка номеров клиентов с аудитом.
 
-Изначально был single-file HTML-прототип на `localStorage` (см. `PROD_AUDIT.md` — там полный аудит и план). Сейчас доверенные операции перенесены на сервер.
+Изначально был single-file HTML-прототип на `localStorage` (см. `PROD_AUDIT.md`).
+Сейчас доверенные операции и данные перенесены на сервер.
 
----
+Отдельно лежит `Oktell_Pulse_план_перехода_в_продакшен.docx` — исходный план на согласование.
+**Фактическая реализация местами отличается от него** (осознанно): cookie-сессии вместо JWT+refresh,
+один контейнер вместо трёх с Nginx, PostgreSQL 19 на хосте вместо PG16 в контейнере, порт 8090 вместо 80.
+Ориентируйтесь на этот файл, а не на docx.
 
 ## 2. Топология запуска
 
-- **БД:** PostgreSQL 19, установлен **на хосте** (не в контейнере). Контейнер ходит в него через `host.docker.internal:5432`. В `docker-compose.yml` есть опциональный профиль `bundled-db` (своя PG в контейнере) — для переноса на другой сервер.
-- **Приложение:** один контейнер `oktell-pulse` (service `app`), FastAPI + uvicorn, раздаёт и API, и статику.
-- **Порт:** `8090` наружу.
+БД: **PostgreSQL 19 на хосте** (не в контейнере). Контейнер ходит через `host.docker.internal:5432`.
+В `docker-compose.yml` есть опциональный профиль `bundled-db` (своя PG в контейнере) — для переноса на другой сервер.
+
+Приложение: один контейнер `oktell-pulse` (service `app`), FastAPI + uvicorn, раздаёт и API, и статику.
+Порт: `8090` наружу.
 
 ```bash
 cd /opt/OktellPulse/OktellPulse
@@ -48,9 +58,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 ```
 
 `.env` (в git НЕ попадает): `PG_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `TZ=Europe/Moscow`.
-Первый админ создаётся при первом старте, если таблица `users` пуста: логин `admin`, пароль из `FIRST_ADMIN_PASSWORD`.
-
----
+Первый админ создаётся при первом старте, если `users` пуста: логин `admin`, пароль из `FIRST_ADMIN_PASSWORD`.
 
 ## 3. Структура файлов
 
@@ -72,8 +80,8 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 │   │       ├── auth.py        # login/logout/me/password, антибрутфорс 5/30с
 │   │       ├── users.py       # CRUD пользователей (только admin), сброс пароля, /audit
 │   │       ├── employees.py   # sync (upsert по ФИО), список с привязкой учётки, PATCH excluded
-│   │       ├── reports.py     # импорт CSV, список/удаление отчётов, /data/summary, /import-jobs
-│   │       ├── data.py        # bounds, snapshot (/api/v1/data), CRUD /calls, bulk-delete, RBAC оператора
+│   │       ├── reports.py     # импорт CSV (+recompute), список/удаление (+recompute), /data/summary, /import-jobs
+│   │       ├── data.py        # bounds, snapshot (/api/v1/data), CRUD /calls (+recompute), bulk-delete, RBAC оператора
 │   │       └── detector.py    # settings GET/PUT, recompute, episodes, episodes/{id}
 │   ├── static/
 │   │   ├── index.html         # оболочка + подключение js в СТРОГОМ порядке (см. §6)
@@ -85,11 +93,9 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 ├── .env / .env.example
 ├── docs/ (DEPLOY.md, schema.sql)
 ├── PROD_AUDIT.md              # исходный аудит прототипа + план этапов
-├── README.md                  # ⚠️ УСТАРЕЛ (описывает старый демо-контур) — заменить/дополнить
+├── README.md                  # ⚠️ УСТАРЕЛ (описывает старый демо-контур) — заменить этим файлом
 └── ReadmeOkPulse.md           # ← этот файл
 ```
-
----
 
 ## 4. Схема БД (кратко)
 
@@ -99,90 +105,147 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **reports** — `type`, `filename`, `file_hash` UNIQUE (sha256, дедупликация), `period_from/to`, `row_count`, `uploaded_by`.
 - **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual).
 - **hourly_stats / ops_daily / status_log** — агрегатные отчёты, привязаны к `report_id`.
-- **audit_log** — append-only (UPDATE/DELETE запрещены триггером `forbid_audit_mutation`). FK на `actor_id` **убран** в schema_v3 (иначе удаление учётки падало бы из-за триггера).
-- **episodes** — материализованные эпизоды детектора: `rule`, `severity`, `employee_id`, `day`, `start/end_ts`, счётчики, `projects text[]`, `call_ids bigint[]`, `extra jsonb`. UNIQUE(`rule`,`employee_id`,`day`).
+- **audit_log** — append-only (UPDATE/DELETE запрещены триггером `forbid_audit_mutation`). FK на `actor_id` убран в schema_v3.
+ _actions_: `login_*`, `logout`, `session_expired`, `user_*`, `access_*`, `pass_*`, `mask_on/off`, `report_import/delete`, `call_create/update/delete/bulk_delete`.
+- **episodes** — материализованные эпизоды: `rule`, `severity`, `employee_id`, `day`, `start/end_ts`, счётчики,
+  `projects text[]`, `call_ids bigint[]`, `extra jsonb`. UNIQUE(`rule`,`employee_id`,`day`).
 - **detector_settings** — одна строка (`id=1`): `window_min, burst, critical, rapid_sec, purge_pct, min_events, exclude_managers, rules jsonb`.
-- **import_jobs**, **saved_views** — служебные (UI подключён частично).
+- **import_jobs, saved_views** — служебные (UI подключён частично).
 
-**Критично про время:** группировка по дням везде идёт через `(event_ts AT TIME ZONE 'Europe/Moscow')::date`, **не по UTC** (иначе события после полуночи по Мск уезжали бы в предыдущий день). `TZ` берётся из env (`.env`).
-
----
+**Критично про время:** группировка по дням везде через `(event_ts AT TIME ZONE 'Europe/Moscow')::date`, не по UTC.
+`TZ` берётся из env.
 
 ## 5. API — проверенные эндпоинты
 
-Префикс `/api/v1`. Все мутирующие запросы требуют заголовок `x-requested-with: XMLHttpRequest` (CSRF-мидлварь). Авторизация — cookie `pulse_session`.
+Префикс `/api/v1`. Все мутирующие запросы требуют заголовок `x-requested-with: XMLHttpRequest` (CSRF-мидлварь).
+Авторизация — cookie `pulse_session`.
 
-**auth:** `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/password`.
-`/auth/me` и `/auth/login` возвращают `employee_id` и `employee_name`.
+- **auth**: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/password`.
+  `/auth/me` и `/auth/login` возвращают `employee_id` и `employee_name`.
+- **users** (admin): `GET|POST /users`, `PATCH|DELETE /users/{id}`, `POST /users/{id}/password`, `GET /audit?limit=&offset=`.
+- **employees** (admin|manager): `POST /employees/sync` (`{names:[...]}`), `GET /employees/`, `PATCH /employees/{id}?excluded=true|false`.
+- **reports** (admin|manager): `POST /reports/import` (multipart `file`, опц. `day` для hourly/ops)
+  → `{job_id, report, total_rows, skipped, errors, warnings, employees, episodes}`;
+  `GET /reports`; `DELETE /reports/{id}`; `GET /data/summary`; `GET /import-jobs`.
+  **После импорта и удаления отчёта сервер сам пересчитывает эпизоды за его период.**
+- **data**: `GET /data/bounds` → `{min,max,tz}`;
+  `GET /data?from=&to=&unmask=` → снапшот `{bounds,from,to,tz,truncated,unmasked,calls,hourly,ops,status,reports,employees}`;
+  `GET /calls?day=&from=&to=&unmask=&limit=&offset=`;
+  `POST /calls`, `PATCH|DELETE /calls/{id}`, `POST /calls/bulk-delete` — только admin|manager, **каждая мутация запускает синхронный recompute затронутого дня**
+  (PATCH при переносе через полночь — обоих дней).
+- **detector**: `GET /detector/settings`; `PUT /detector/settings` (валидирует, сохраняет, сразу пересчитывает);
+  `POST /detector/recompute` (`{date_from?,date_to?}`);
+  `GET /detector/episodes?from=&to=&severity=&rule=&limit=&offset=`;
+  `GET /detector/episodes/{id}?unmask=` (эпизод + его события).
 
-**users (admin):** `GET|POST /users`, `PATCH|DELETE /users/{id}`, `POST /users/{id}/password`, `GET /audit?limit=&offset=`.
+**Маскирование:** по умолчанию номера замаскированы (`*******0600`). Полные — только при `unmask=1` и только admin/manager;
+каждое раскрытие пишется в `audit_log` как `mask_off`. Для operator сервер отдаёт только его собственные события.
 
-**employees (admin|manager):** `POST /employees/sync` (body `{names:[...]}`, upsert по нормализованному ФИО + автопривязка существующих учёток), `GET /employees/`, `PATCH /employees/{id}?excluded=true|false`.
+### 5.1. Имена полей сервера ≠ имена полей фронта (ВАЖНО)
 
-**reports (admin|manager):** `POST /reports/import` (multipart `file`, опц. поле `day` для hourly/ops) → `{job_id, report, total_rows, skipped, errors, warnings, employees}`; `GET /reports`; `DELETE /reports/{id}`; `GET /data/summary`; `GET /import-jobs`.
+Это источник тихих багов: часть слайдеров молча не сохранялась, `epDesc()` падал с TypeError.
+Маппинг живёт в `pages.js`: `mapServerEpisode()`, `settingsToServer()`, `settingsFromServer()`.
 
-**data:** `GET /data/bounds` → `{min,max,tz}`; `GET /data?from=&to=&unmask=` → снапшот `{bounds,from,to,tz,truncated,unmasked,calls,hourly,ops,status,reports,employees}`; `GET /calls?day=&from=&to=&unmask=&limit=&offset=` → `{total,limit,offset,unmasked,items}`; `POST|PATCH|DELETE /calls…`, `POST /calls/bulk-delete`.
+| Сервер (episodes) | Фронт (объект эпизода) |
+|---|---|
+| `severity` | `sev` |
+| `employee` (ФИО строкой) | `emp` |
+| `start_ts` / `end_ts` (ISO) | `start` / `end` (ms) |
+| `event_count` | `count` |
+| `missed_count` | `skip` |
+| `deleted_count` | `del` |
+| `avg_reaction_sec` | `avg` |
+| `src_out` / `src_mis` | `srcOut` / `srcMis` |
+| `call_ids` | `ids` |
+| `extra` (jsonb: `win`, `share`, `total`) | `extra` — **обязателен**, иначе `epDesc()` падает на burst/purge |
 
-**detector:** `GET /detector/settings`; `PUT /detector/settings` (валидирует, сохраняет и **сразу пересчитывает** все эпизоды); `POST /detector/recompute` (body `{date_from?,date_to?}`); `GET /detector/episodes?from=&to=&severity=&rule=&limit=&offset=`; `GET /detector/episodes/{id}?unmask=` (возвращает эпизод + его события).
-
-**Маскирование:** по умолчанию номера замаскированы (`*******0600`). Полные отдаются только при `unmask=1` и только `admin`/`manager`; каждое раскрытие пишется в `audit_log` как `mask_off`. Для `operator` сервер отдаёт только его собственные события (фильтрация по `employee_id` на сервере).
-
----
+| Сервер (detector_settings) | Фронт (`S.settings`) |
+|---|---|
+| `window_min` | `window` |
+| `rapid_sec` | `rapid` |
+| `purge_pct` | `purge` |
+| `min_events` | `minAct` |
+| `burst`, `critical`, `rules`, `exclude_managers` |同名 |
 
 ## 6. Фронтенд: как устроен
 
-Файлы подключаются в `index.html` **в строгом порядке**: `core → charts → auth → pages → admin → io → data`. Поздние файлы переопределяют функции/обработчики ранних.
+Файлы подключаются в `index.html` в строгом порядке:
+`core → charts → auth → pages → admin → io → data`. Поздние файлы переопределяют функции/обработчики ранних.
 
-- **core.js** — утилиты, константы, демо-сиды, `computeDerived()`, клиентский `detect()`, звук, тосты, drawer.
-- **charts.js** — SVG-графики (без библиотек).
-- **auth.js** — `apiFetch()` (cookie + CSRF-заголовок), вход/выход, профиль, роли. `phoneView()` читает `window.SRV_MASKED`, который ставит `data.js`.
-- **pages.js** — `render()`, `renderShell()`, страницы: обзор/детектор/реестр/импорт/кабинет.
-- **admin.js** — админ-панель, учётки, журнал, страница «Сотрудники» (`ensureTeamData` тянет привязку учёток с сервера).
-- **io.js** — CSV-парсер/импорт, экспорт (`csvSafe` с защитой от formula-injection), объект `ACT` (делегирование кликов), `CH`/`INP`.
-- **data.js** — **слой серверных данных** (этап 3, A3). Загружается последним и переопределяет: `save` (события больше не пишутся в localStorage), `dataBounds`, `applyPreset`, `enterApp`, импорт (`ACT['imp-confirm']` шлёт файл на сервер), CRUD записей, маску и период. Снапшот ищет по кандидатам `['/api/v1/data/snapshot','/api/v1/snapshot','/api/v1/data']` — **рабочий путь `/api/v1/data`**.
-
----
+- **core.js** — утилиты, иконки, доменные константы (`RES`, `RULES`, `SEV`, `RTYPES`), `emptyState()`,
+  `load()` / `save()` (**только настройки интерфейса**), `computeDerived()` (эпизоды берёт из `window.SRV_EPISODES`),
+  звук, тосты, drawer, `go()`. **Демо-сидов и клиентского `detect()` больше нет.**
+- **charts.js** — SVG-графики без библиотек + `niceMax()`, `emptyMini()`.
+- **auth.js** — `apiFetch()` (cookie + CSRF-заголовок), вход/выход, профиль, роли, `SRV` (кеш учёток/журнала).
+  `phoneView()` читает `window.SRV_MASKED`, который ставит `data.js`. **Локальный `audit()` удалён — журнал только серверный.**
+- **pages.js** — `render()`, `renderShell()`, страницы; блок детектора целиком на серверных API:
+  `mapServerEpisode`, `settingsToServer/FromServer`, `loadDetectorData()`, `renderDetectorUI()`,
+  `updateDetector()` (**debounce 600 мс** → `PUT /detector/settings` → перечитывание эпизодов),
+  `openEpisode()` (async, тянет события эпизода в `e.serverEvents`).
+- **admin.js** — админ-панель, учётки, журнал, страница «Сотрудники» (`ensureTeamData` тянет привязку учёток).
+  Бейдж «рук.» строится по роли из БД, не по хардкоду.
+- **io.js** — CSV-парсер для предпросмотра, экспорт (`csvSafe` с защитой от formula-injection),
+  объект `ACT` (делегирование кликов), `CH`/`INP`, старт приложения. Серверные обработчики здесь удалены — они в `data.js`.
+- **data.js** — слой серверных данных, загружается последним и переопределяет:
+  `save`, `dataBounds`, `applyPreset`, `enterApp`, `handleFiles`, `afterRender`;
+  `ACT`: `imp-confirm`, `rec-create/save/del`, `reg-bulk-del`, `rep-del`, `rep-del-yes`, `data-refresh`;
+  `CH`: `unmask`, `from`, `to`, `user-excl`.
+  Кеш эпизодов: `SRV_EPISODES` + `loadEpisodes(force)` / `srvSetEpisodes()` / `srvInvalidateEpisodes()`
+  (инвалидация после импорта, удаления, смены флага сотрудника). `render()` сам догружает эпизоды для всех страниц кроме детектора.
+  Снапшот зондирует `['/api/v1/data/snapshot','/api/v1/snapshot','/api/v1/data']` — **рабочий путь `/api/v1/data`**,
+  два 404 в консоли при старте — это норма, не баг.
 
 ## 7. Что ГОТОВО и проверено вручную
 
 - Вход/выход, сессии, антибрутфорс, смена пароля. ✅
 - Управление учётками, журнал доступа (append-only). ✅
-- Привязка учётки к сотруднику по ФИО (ё→е, регистр, пробелы); кнопка «Выдать доступ» в «Сотрудниках». ✅
-- Импорт CSV на сервер (дедупликация по sha256, транзакция, отчёт об ошибках). Тестовый `test_missed.csv` → 2 записи в `calls`. ✅
+- Привязка учётки к сотруднику по ФИО (ё→е, регистр, пробелы); «Выдать доступ» в «Сотрудниках». ✅
+- Импорт CSV на сервер (дедупликация по sha256, транзакция, отчёт об ошибках). ✅
 - Реестр читает данные с сервера. ✅
 - Маскирование на сервере + аудит `mask_off`. ✅
-- **B1:** детектор на сервере: настройки, пересчёт, список эпизодов (на 2 тестовых событиях при порогах по умолчанию эпизодов 0 — корректно). ✅
+- B1: детектор на сервере (настройки, пересчёт, список эпизодов). ✅
+- B2: страница «Детектор» целиком на серверных API — пороги читаются/пишутся на сервер,
+  список и разбор эпизода приходят с сервера, Debounce слайдеров работает. ✅
+- Навигация после регрессии 8.3 (см. §10.1) — все разделы кликаются. ✅
 
----
+### 7.1. Смоук-тест после рефакторинга 8.2/8.3 — ПРОВЕСТИ
+
+Массовые AI-правки задели много файлов; проверка по ролям ещё не выполнена целиком.
+
+**admin:** все 7 разделов открываются → импорт CSV (эпизоды пересчитались, счётчик в ответе) →
+удаление отчёта → создание/правка/удаление записи в реестре → массовое удаление →
+маска вкл/выкл (в журнале `mask_off`/`mask_on`) → админка (учётки + журнал) → слайдеры детектора
+(после перезагрузки страницы пороги те же; в инкогнито под тем же аккаунтом — тоже те же).
+
+**manager:** то же, но без админ-панели.
+
+**operator:** только «Мой кабинет», номера всегда замаскированы, в снапшоте только свои события;
+попытка `GET /api/v1/calls?unmask=1` не раскрывает номера.
 
 ## 8. ХВОСТЫ — что делать дальше (по приоритету)
 
-### 8.1. B2 — переключить фронтенд-детектор на сервер (ГЛАВНЫЙ ХВОСТ)
-Сейчас страница «Детектор» считает эпизоды в браузере (`detect()` в core.js) и хранит пороги в `S.settings` (localStorage). Надо:
-- **Пороги:** читать `GET /detector/settings`, слайдеры писать через `PUT /detector/settings` (файлы: `pages.js` → `thresholdsPanel`/`thrSlider`/`updateDetector`; `io.js` → `INP['thr']`, `ACT['thr-reset']`).
-- **Эпизоды:** список из `GET /detector/episodes`, разбор — из `GET /detector/episodes/{id}` (файлы: `pages.js` → `pageDetector`, `openEpisode`, `epTimeline`, `epEventsTable`).
-- После `PUT /detector/settings` сервер уже сам пересчитывает — фронту достаточно перечитать список.
+### 8.1–8.3 — ЗАКРЫТЫ
+B2 (фронт-детектор на сервере), автопересчёт после импорта/CRUD, удаление демо-наследия — выполнены.
+Подробности в §0 и §6.
 
-### 8.2. Автопересчёт детектора при изменении данных
-Решено: **синхронный пересчёт, без Celery** (объёмы маленькие). Проводка:
-- в `reports.py` после успешного импорта вызвать `det.recompute()` за период отчёта;
-- в `data.py` после create/patch/delete/bulk-delete записи пересчитать затронутый день.
-Функция уже есть: `detector.recompute(c, d0, d1, settings)`.
-
-### 8.3. Убрать демо-наследие
-В `core.js` остались демо-сиды (`SEED_MISSED`, `SEED_OUT`, `SEED_HOURLY`, `SEED_OPS`, `SEED_STATUS`, `CH_COMBOS`, `OUT_EMP`, `OUT_TASK`, `buildSeeds()` с демо-паролями) и хардкод `MANAGERS` (используется в `pages.js`/`admin.js` для чипа «лидер» и дефолтных ролей). Роли теперь должны браться из серверной привязки учётка↔сотрудник. Клиентский `detect()` можно оставить как fallback, но источник истины — сервер.
-
-### 8.4. Этап 4 — ужесточение маскирования
-Серверная маска готова. Осталось: отдельный эндпоинт раскрытия **конкретного** номера с причиной и аудитом; серверная генерация CSV-экспорта с проверкой прав (сейчас экспорт собирает клиент из уже полученных данных).
+### 8.4. Этап 4 — ужесточение маскирования (ближайший приоритет)
+- Отдельный эндпоинт раскрытия **конкретного номера с указанием причины** + аудит (сейчас `unmask=1` раскрывает пачку).
+- **Серверная генерация CSV-экспорта с проверкой прав.** Сейчас экспорт собирает клиент из уже полученных данных
+  (`csvCalls`/`csvEps` в `io.js`) — маска соблюдается, но контроль остаётся на клиенте.
 
 ### 8.5. Этап 6 — эксплуатация
-Тесты (детектор, CSV-парсер, RBAC, маскирование), CI/CD, backup/restore PostgreSQL, мониторинг (`/healthz` уже есть), документация развёртывания.
+- Тесты: детектор (4 правила на фиксированных выборках), CSV-парсер (5 форматов), RBAC, маскирование.
+- CI (хотя бы линт + тесты на push).
+- backup/restore PostgreSQL (`pg_dump` по расписанию, проверяемое восстановление).
+- Мониторинг (`/healthz` уже есть), документация развёртывания.
+- Ретеншн: 12 мес для событий, 18 мес для журнала (по плану; в коде ещё нет).
 
-### 8.6. Мелочь
-- Корневой `README.md` устарел — заменить на этот документ или обновить.
-- `saved_views` и `import_jobs` существуют в БД, но UI подключён не полностью.
-
----
+### 8.6. Мелочи
+- **Шрифты всё ещё с CDN jsdelivr** (`index.html`: Manrope, Unbounded, JetBrains Mono).
+  По плану §7.2 нужен self-hosting — иначе интерфейс ломается без интернета.
+- Корневой `README.md` устарел — заменить этим файлом.
+- `saved_views` и `import_jobs` есть в БД, UI подключён не полностью (виды пока в localStorage).
+- Провести смоук-тест §7.1.
 
 ## 9. Проверочные команды (шпаргалка)
 
@@ -193,50 +256,93 @@ H='x-requested-with: XMLHttpRequest'; B=http://127.0.0.1:8090/api/v1
 curl -s -c /tmp/pulse.jar -X POST "$B/auth/login" -H 'Content-Type: application/json' -H "$H" \
   -d '{"login":"admin","password":"ТВОЙ_ПАРОЛЬ"}'; echo
 
-# жизнеспособность
 curl -s -b /tmp/pulse.jar -H "$H" "$B/auth/me"; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/data/bounds"; echo
-curl -s -b /tmp/pulse.jar -H "$H" "$B/data/summary"; echo
 
 # детектор
 curl -s -b /tmp/pulse.jar -H "$H" "$B/detector/settings"; echo
 curl -s -b /tmp/pulse.jar -H "$H" -X POST "$B/detector/recompute" -H 'Content-Type: application/json' -d '{}'; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/detector/episodes"; echo
+
+# поиск тихой порчи HTML-генераторов после AI-правок (см. §10.1)
+grep -n '+""+' backend/static/js/*.js     # должно быть ПУСТО
 ```
 
-Если приходит `{"detail":"Требуется авторизация"}` — сессия в jar истекла (8 ч), перелогиньтесь первой командой.
+Если приходит `{"detail":"Требуется авторизация"}` — сессия в jar истекла (8 ч), перелогиньтесь.
 
----
+## 10. Грабли и уроки (НЕ НАСТУПАТЬ ПОВТОРНО)
 
-## 10. Грабли и уроки этой сессии (НЕ НАСТУПАТЬ ПОВТОРНО)
+### 10.1. 🔥 AI-правки съедают закрывающую кавычку атрибута class → кнопки умирают молча
 
-1. **Импорт в `detector.py`:** `from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone`. Если рефакторите `data.py` — сохраните эти имена, иначе приложение не стартует (был `ImportError`, контейнер в цикле рестарта).
-2. **Путь снапшота — `/api/v1/data`**, не `/api/v1/data/snapshot`. Фронтенд зондирует три кандидата и останавливается на рабочем.
-3. **Время:** группировка по дням только через `AT TIME ZONE 'Europe/Moscow'`; снапшот отдаёт «наивные» локальные ISO-строки без суффикса зоны, чтобы браузер не сдвигал часы.
-4. **Порядок js-файлов** в `index.html` критичен: `data.js` обязан быть последним (он переопределяет ранние функции). Не менять порядок.
-5. **`drawer.on(...)` не существует** — это была ошибка черновика. Все действия идут через делегирование `ACT` в `io.js`.
-6. **Service в compose — `app`**, а не `oktell-pulse` (`docker compose logs app`).
-7. **`.env` в git не коммитить** (в `.gitignore` уже есть).
-8. Миграции `schema_v*.sql` идемпотентны и применяются при каждом старте — новые миграции просто добавляйте следующим номером, `db.py` подхватит.
-9. **В JS-файлах** не использовать `let X` и `const X` для одной и той же переменной в разных местах — при перезаписи блока получите `Cannot access 'X' before initialization`.
+При массовом рефакторинге агент заменил токен `'"'` на пустую строку `""` в HTML-генераторах:
 
----
+```js
+// было (правильно)
+'<button class="nav-it'+(cond?' act':'')+'"'+A('nav','data-r="overview"')+'>'
+// стало (сломано)
+'<button class="nav-it'+(cond?' act':'')+""+A('nav','data-r="overview"')+'>'
+```
+
+Браузер получает `<button class="nav-it act data-action="nav" data-r="overview">` и парсит это как
+`class="nav-it act data-action="` + мусорный атрибут `nav"`. **Атрибута `data-action` нет** →
+делегирование в `io.js` (`closest('[data-action]')`) ничего не находит → кнопки мертвы, **ошибок в консоли нет**.
+Кнопка «Войти» и логотип при этом работали (у них класс закрыт внутри литерала) — отсюда обманчивый симптом
+«авторизация проходит, а навигация нет».
+
+**Проверка после любых массовых правок фронта:**
+```bash
+grep -n '+""+' backend/static/js/*.js       # пусто = хорошо
+```
+Плюс инспекция кнопки в DevTools → Elements: `data-action` должен быть **отдельным атрибутом**.
+
+Быстрый ремонт:
+```python
+s = s.replace('+""+A(', "+'\"'+A(")
+s = s.replace("+\"\"+' style=", "+'\" style=")
+s = s.replace("+\"\"+'\"", "+'\"")
+```
+
+### 10.2. Замена блока целиком = потеря вспомогательных функций
+При переписывании блока «детектор» в `pages.js` были потеряны `thrSlider`, `ruleCards`,
+`thresholdsPanel`, `periodSummary` → `ReferenceError` при открытии страницы.
+**Правило:** заменяя блок, сверяйте список определённых в нём функций до и после.
+
+### 10.3. Прочее (проверено кровью)
+- Импорт в `detector.py`: `from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone`.
+  Рефакторите `data.py` — сохраните эти имена, иначе `ImportError` и контейнер в цикле рестарта.
+- Путь снапшота — `/api/v1/data`. Два 404 в консоли при старте — штатное зондирование, не баг.
+- Время: группировка только через `AT TIME ZONE 'Europe/Moscow'`; снапшот отдаёт «наивные» локальные
+  ISO-строки без суффикса зоны, чтобы браузер не сдвигал часы.
+- Порядок js в `index.html` критичен: `data.js` обязан быть последним.
+- Имена полей сервера и фронта различаются — см. §5.1. Без маппинга слайдеры молча не сохраняются,
+  а `epDesc()` падает без `extra`.
+- `drawer.on(...)` не существует — все действия через делегирование `ACT` в `io.js`.
+- Service в compose — `app`, не `oktell-pulse`.
+- `.env` в git не коммитить.
+- Миграции `schema_v*.sql` идемпотентны и применяются при каждом старте — новые добавляйте следующим номером.
+- Не объявляйте одну и ту же переменную через `let`/`const` в разных файлах — получите
+  `Cannot access 'X' before initialization`.
+- После правок статики — **Ctrl+F5** в браузере, иначе проверите старый кешированный JS.
 
 ## 11. Быстрый старт для новой сессии
 
 1. Прочитать §0 (статус) и §8 (хвосты).
-2. Начать с **8.1 (B2)** — переключение фронтенд-детектора на сервер.
-3. Затем **8.2** — автопересчёт после импорта/изменений.
-4. Проверять всё командами из §9 и `docker compose logs --tail=30 app`.
-5. После каждого значимого этапа — коммит + тег (как в §12).
-
----
+2. Прогнать смоук-тест §7.1 — после массового рефакторинга он не выполнен.
+3. Начать с **8.4** (раскрытие номера с причиной + серверный CSV-экспорт).
+4. Затем **8.5** (тесты, backup, мониторинг) и мелочи 8.6 (шрифты локально, корневой README).
+5. Проверять командами из §9 и `docker compose logs --tail=30 app`.
+6. После каждого значимого этапа — коммит + тег.
+7. Перед коммитом фронта — `grep -n '+""+' backend/static/js/*.js` (§10.1).
 
 ## 12. Контрольная точка
 
 ```
-commit c9fc2ef (HEAD -> main, tag: working-stage3-b1)
-checkpoint: рабочая сборка — этапы 2/2.5/3 + детектор на сервере (B1)
+commit <SHA>  (HEAD -> main, tag: working-stage3-b2)
+checkpoint: этапы 2/2.5/3 + детектор B1+B2 на сервере,
+            автопересчёт после импорта/CRUD, демо-наследие удалено,
+            регрессия навигации (кавычки в renderShell) исправлена
 ```
 
-Откаты: `git checkout working-stage3-b1` (просмотр), `git reset --hard working-stage3-b1` (жёсткий откат).
+Предыдущая точка: `c9fc2ef`, тег `working-stage3-b1` (до B2).
+
+Откаты: `git checkout working-stage3-b2` (просмотр), `git reset --hard working-stage3-b2` (жёсткий откат).
