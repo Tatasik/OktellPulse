@@ -135,102 +135,223 @@ sec(12,'Свежие аномалии','alert',feedEps())+
 '</div>';
 return h;
 }
-/* ---------- page: detector ---------- */
+/* ---------- page: detector (SERVER-SIDE) ---------- */
 function thrSlider(k,label,min,max,step,val,unit){
-return '<div class="thr"><div class="thr-l"><span>'+label+'</span><output class="mono" id="thr-'+k+'">'+val+' '+unit+'</output></div><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'" data-inp="thr" data-k="'+k+'" data-unit="'+unit+'" aria-label="'+label+'"></div>';
+    return '<div class="thr"><div class="thr-l"><span>'+label+'</span><output class="mono" id="thr-'+k+'">'+val+' '+unit+'</output></div><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'" data-inp="thr" data-k="'+k+'" data-unit="'+unit+'" aria-label="'+label+'"></div>';
 }
+
 function ruleCards(){
-return '<div class="rules">'+Object.keys(RULES).map(k=>{
-const n=D.episodes.filter(e=>e.rule===k).length;
-return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+'" style="--rc:'+(n>0?'#ff3b5c':'#2fe089')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
-}).join('')+'</div>';
+    return '<div class="rules">'+Object.keys(RULES).map(k=>{
+        const n=D.episodes.filter(e=>e.rule===k).length;
+        return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+'" style="--rc:'+(n>0?'#ff3b5c':'#2fe089')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
+    }).join('')+'</div>';
 }
+
 function thresholdsPanel(){
-const st=S.settings;
-return '<div class="thr-panel">'+
-thrSlider('window','Окно плотности',15,120,5,st.window,'мин')+
-thrSlider('burst','Порог сбросов в окне',5,30,1,st.burst,'шт')+
-thrSlider('critical','Критический порог',10,60,1,st.critical,'шт')+
-thrSlider('rapid','Быстрая реакция, менее',2,15,1,st.rapid,'с')+
-thrSlider('purge','Доля удалений за день',10,60,5,st.purge,'%')+
-thrSlider('minAct','Минимум событий для анализа',3,20,1,st.minAct,'шт')+
-'<button class="btn w100"'+A('thr-reset')+'>'+ico('refresh',15)+'Сбросить пороги</button>'+
-'<p class="thr-note">Правила пересчитываются мгновенно. «Цепочка удалений»: 3+ удаления за 10 минут.</p></div>';
+    const st=S.settings;
+    return '<div class="thr-panel">'+
+    thrSlider('window','Окно плотности',15,120,5,st.window,'мин')+
+    thrSlider('burst','Порог сбросов в окне',5,30,1,st.burst,'шт')+
+    thrSlider('critical','Критический порог',10,60,1,st.critical,'шт')+
+    thrSlider('rapid','Быстрая реакция, менее',2,15,1,st.rapid,'с')+
+    thrSlider('purge','Доля удалений за день',10,60,5,st.purge,'%')+
+    thrSlider('minAct','Минимум событий для анализа',3,20,1,st.minAct,'шт')+
+    '<button class="btn w100"'+A('thr-reset')+'>'+ico('refresh',15)+'Сбросить пороги</button>'+
+    '<p class="thr-note">Правила пересчитываются мгновенно. «Цепочка удалений»: 3+ удаления за 10 минут.</p></div>';
 }
+
 function periodSummary(){
-if(!D.episodes.length)return 'За выбранный период аномалий не обнаружено. Пороги: '+S.settings.burst+' сбросов за '+S.settings.window+' мин.';
-const top=D.episodes[0];
-const emps={};D.episodes.forEach(e=>emps[e.emp]=1);
-return 'Обнаружено '+D.episodes.length+' эпизодов у '+Object.keys(emps).length+' сотрудников (критических: '+D.crit+'). Самый плотный: '+top.emp+' — '+epDesc(top)+' ('+dFull(top.start)+', '+tHM(top.start)+'–'+tHM(top.end)+').';
+    if(!D.episodes.length)return 'За выбранный период аномалий не обнаружено. Пороги: '+S.settings.burst+' сбросов за '+S.settings.window+' мин.';
+    const top=D.episodes[0];
+    const emps={};D.episodes.forEach(e=>emps[e.emp]=1);
+    return 'Обнаружено '+D.episodes.length+' эпизодов у '+Object.keys(emps).length+' сотрудников (критических: '+D.crit+'). Самый плотный: '+top.emp+' — '+epDesc(top)+' ('+dFull(top.start)+', '+tHM(top.start)+'–'+tHM(top.end)+').';
 }
-function pageDetector(){
-const chips=chip(ico('radar',13)+' эпизодов: '+D.episodes.length,'#ffd166')+chip(ico('alert',13)+' критических: '+D.crit,'#ff3b5c')+chip(ico('cal',13)+' '+dShort(new Date(S.ui.from+'T12:00:00').getTime())+' — '+dShort(new Date(S.ui.to+'T12:00:00').getTime()),'#19c8ff');
-let h=hero('Детектор аномалий','Поиск паттернов, которые отличают случайный сбой от намеренного сброса задач. Эпизоды строятся по объединённым данным всех отчётов.',chips);
-h+='<div class="grid det-grid"><div class="span-8 det-left">'+ruleCards()+
-'<section class="card rv"><header class="card-h">'+ico('alert',16)+'<h3>Эпизоды</h3><span class="card-hint">сортировка по серьёзности</span></header><div class="card-b" id="ep-list">'+
-(D.episodes.length?'<div class="ep-list">'+D.episodes.map(epRow).join('')+'</div>':'<div class="empty-mini ok">'+ico('check',20)+'<span>Ничего подозрительного при текущих порогах.</span></div>')+
-'</div></section></div>'+
-'<div class="span-4 det-right">'+
-'<section class="card rv sticky"><header class="card-h">'+ico('filter',16)+'<h3>Пороги детектора</h3></header><div class="card-b">'+thresholdsPanel()+'</div></section>'+
-'<section class="card rv"><header class="card-h">'+ico('copy',16)+'<h3>Сводка периода</h3></header><div class="card-b"><p class="summary" id="det-summary">'+esc(periodSummary())+'</p><div class="row-btns"><button class="btn"'+A('copy-period')+'>'+ico('copy',15)+'Скопировать</button><button class="btn"'+A('export-eps')+'>'+ico('dl',15)+'CSV</button></div></div></section>'+
-'</div></div>';
-return h;
+
+function mapServerEpisode(se) {
+    return {
+        id: se.id,
+        sev: se.severity,
+        rule: se.rule,
+        emp: se.employee_name || String(se.employee_id),
+        day: se.day,
+        start: new Date(se.start_ts).getTime(),
+        end: new Date(se.end_ts).getTime(),
+        count: se.count || 0,
+        skip: se.skip || 0,
+        del: se.del || 0,
+        avg: se.avg || 0,
+        srcOut: se.src_out || 0,
+        srcMis: se.src_mis || 0,
+        projs: se.projects || [],
+        ids: se.call_ids || []
+    };
 }
-function updateDetector(){
-save();computeDerived();renderShell();
-const list=$('#ep-list');
-if(list)list.innerHTML=D.episodes.length?'<div class="ep-list">'+D.episodes.map(epRow).join('')+'</div>':'<div class="empty-mini ok">'+ico('check',20)+'<span>Ничего подозрительного при текущих порогах.</span></div>';
-const rules=$('.rules');if(rules)rules.outerHTML=ruleCards();
-const sm=$('#det-summary');if(sm)sm.textContent=periodSummary();
+
+function renderDetectorUI(episodes) {
+    D.episodes = episodes;
+    D.crit = episodes.filter(e => e.sev === 'critical').length;
+    
+    const chipEps = $('#det-chip-eps');
+    if (chipEps) chipEps.innerHTML = ico('radar', 13) + ' эпизодов: ' + episodes.length;
+    const chipCrit = $('#det-chip-crit');
+    if (chipCrit) chipCrit.innerHTML = ico('alert', 13) + ' критических: ' + D.crit;
+
+    const list = $('#ep-list');
+    if (list) {
+        list.innerHTML = episodes.length 
+            ? '<div class="ep-list">' + episodes.map(epRow).join('') + '</div>' 
+            : '<div class="empty-mini ok">' + ico('check', 20) + '<span>Ничего подозрительного при текущих порогах.</span></div>';
+    }
+    const rules = $('.rules');
+    if (rules) rules.outerHTML = ruleCards();
+    const sm = $('#det-summary');
+    if (sm) sm.textContent = periodSummary();
 }
-/* ---------- episode drawer ---------- */
-function epTimeline(e){
-const evs=e.ids.map(id=>S.calls.find(c=>c.id===id)).filter(Boolean);
-if(!evs.length)return '';
-const a=e.start-30000,b=e.end+30000,W=800,H=96;
-const X=t=>10+(W-20)*(t-a)/(b-a);
-let s='<line x1="10" y1="34" x2="'+(W-10)+'" y2="34" class="gl"/><line x1="10" y1="66" x2="'+(W-10)+'" y2="66" class="gl"/>';
-s+='<text x="10" y="18" class="ax">пропуски</text><text x="10" y="88" class="ax">удаления</text>';
-const span=b-a,stepMs=span>3600000?600000:300000;
-for(let t=Math.ceil(a/stepMs)*stepMs;t<=b;t+=stepMs)s+='<text x="'+X(t).toFixed(1)+'" y="52" class="ax" text-anchor="middle">'+tHM(t)+'</text>';
-evs.forEach(c=>{const y=c.res===RES.D?66:34;s+='<circle cx="'+X(c.t).toFixed(1)+'" cy="'+y+'" r="4.5" fill="'+RMETA[c.res].c+'"'+TT(tTime(c.t)+' · '+c.res+'|'+c.task+'|реакция: '+c.rea+' с · '+phoneView(c.phone))+'/>';});
-return '<svg viewBox="0 0 '+W+' '+H+'" class="chart ep-tl">'+s+'</svg>';
+
+async function loadDetectorData() {
+    const list = $('#ep-list');
+    if (list) list.innerHTML = '<div class="empty-mini"><span class="spin"></span> Загружаем эпизоды...</div>';
+    
+    try {
+        // 1. Читаем актуальные пороги с сервера
+        const settings = await apiFetch('/api/v1/detector/settings');
+        if (settings) {
+            S.settings = { ...S.settings, ...settings };
+            ['window', 'burst', 'critical', 'rapid', 'purge', 'minAct'].forEach(k => {
+                const el = $('#thr-' + k);
+                if (el) {
+                    const unit = k === 'purge' ? '%' : (k === 'rapid' ? 'с' : (k === 'window' ? 'мин' : 'шт'));
+                    el.textContent = S.settings[k] + ' ' + unit;
+                    const slider = document.querySelector(`input[data-k="${k}"]`);
+                    if (slider) slider.value = S.settings[k];
+                }
+            });
+            Object.keys(S.settings.rules || {}).forEach(k => {
+                const cb = document.querySelector(`input[data-ch="rule"][data-r="${k}"]`);
+                if (cb) cb.checked = !!S.settings.rules[k];
+            });
+        }
+
+        // 2. Загружаем эпизоды за текущий период
+        const from = S.ui.from;
+        const to = S.ui.to;
+        const epsRes = await apiFetch(`/api/v1/detector/episodes?from=${from}&to=${to}`);
+        const rawEps = epsRes.items || epsRes || [];
+        const episodes = rawEps.map(mapServerEpisode);
+        
+        renderDetectorUI(episodes);
+        save(); // Сохраняем обновлённые S.settings локально для консистентности
+    } catch (err) {
+        if (list) list.innerHTML = '<div class="empty-mini bad">' + ico('alert', 20) + '<span>Ошибка загрузки: ' + esc(err.message) + '</span></div>';
+        console.error('Detector load error:', err);
+    }
 }
-function epSummaryText(e){
-return 'СЛУЖЕБНАЯ СВОДКА · Oktell Pulse\n'+
-'Сотрудник: '+e.emp+'\nПериод: '+dFull(e.start)+' '+tHM(e.start)+'–'+tHM(e.end)+'\n'+
-'Паттерн: '+RULES[e.rule].n+' ('+SEV[e.sev].n.toLowerCase()+')\n'+
-'Событий: '+e.count+' (пропусков: '+e.skip+', удалений: '+e.del+')\n'+
-'Среднее время реакции: '+e.avg.toFixed(1).replace('.',',')+' с\n'+
-'Источники: исходящие — '+e.srcOut+', пропущенные — '+e.srcMis+'\n'+
-'Проекты: '+e.projs.join(', ')+'\n'+
-'Комментарий: '+epDesc(e)+'. Плотность превышает настроенные пороги — рекомендуется разбор с сотрудником.';
+
+let detectorSaveTimeout = null;
+function updateDetector() {
+    save(); // Мгновенно сохраняем локально для отзывчивости UI
+    if (detectorSaveTimeout) clearTimeout(detectorSaveTimeout);
+    // Debounce запроса на сервер (600 мс), чтобы не спамить при перетаскивании слайдера
+    detectorSaveTimeout = setTimeout(async () => {
+        try {
+            await apiFetch('/api/v1/detector/settings', {
+                method: 'PUT',
+                body: JSON.stringify(S.settings)
+            });
+            await loadDetectorData(); // Сервер уже пересчитал эпизоды, забираем свежие
+            toast('Пороги сохранены и эпизоды пересчитаны', 'ok');
+        } catch (err) {
+            toast('Ошибка сохранения порогов: ' + err.message, 'bad');
+        }
+    }, 600);
 }
-function epEventsTable(e){
-const evs=e.ids.map(id=>S.calls.find(c=>c.id===id)).filter(Boolean).sort((x,y)=>x.t-y.t);
-return '<div class="tbl-wrap slim"><table class="tbl"><thead><tr><th>Время</th><th>Результат</th><th>Задача</th><th>Реакция</th><th>Номер</th></tr></thead><tbody>'+
-evs.map(c=>'<tr><td class="mono">'+tTime(c.t)+'</td><td><span class="res-chip" style="--rc:'+RMETA[c.res].c+'">'+esc(c.res)+'</span></td><td class="td-task">'+esc(c.task)+'</td><td class="mono">'+c.rea+' с</td><td class="mono ph'+(showFull()?' ph-full':'')+'">'+esc(phoneView(c.phone))+'</td></tr>').join('')+'</tbody></table></div>';
+
+function pageDetector() {
+    const chips = '<span id="det-chip-eps" class="h-chip" style="--hc:#ffd166">' + ico('radar', 13) + ' эпизодов: ' + (D.episodes ? D.episodes.length : 0) + '</span>' +
+                  '<span id="det-chip-crit" class="h-chip" style="--hc:#ff3b5c">' + ico('alert', 13) + ' критических: ' + (D.crit || 0) + '</span>' +
+                  '<span class="h-chip" style="--hc:#19c8ff">' + ico('cal', 13) + ' ' + dShort(new Date(S.ui.from + 'T12:00:00').getTime()) + ' — ' + dShort(new Date(S.ui.to + 'T12:00:00').getTime()) + '</span>';
+    let h = hero('Детектор аномалий', 'Поиск паттернов, которые отличают случайный сбой от намеренного сброса задач. Эпизоды строятся по объединённым данным всех отчётов.', chips);
+    h += '<div class="grid det-grid"><div class="span-8 det-left">' + ruleCards() +
+        '<section class="card rv"><header class="card-h">' + ico('alert', 16) + '<h3>Эпизоды</h3><span class="card-hint">сортировка по серьёзности</span></header><div class="card-b" id="ep-list">' +
+        (D.episodes && D.episodes.length ? '<div class="ep-list">' + D.episodes.map(epRow).join('') + '</div>' : '<div class="empty-mini ok">' + ico('check', 20) + '<span>Ничего подозрительного при текущих порогах.</span></div>') +
+        '</div></section></div>' +
+        '<div class="span-4 det-right">' +
+        '<section class="card rv sticky"><header class="card-h">' + ico('filter', 16) + '<h3>Пороги детектора</h3></header><div class="card-b">' + thresholdsPanel() + '</div></section>' +
+        '<section class="card rv"><header class="card-h">' + ico('copy', 16) + '<h3>Сводка периода</h3></header><div class="card-b"><p class="summary" id="det-summary">' + esc(periodSummary()) + '</p><div class="row-btns"><button class="btn"' + A('copy-period') + '>' + ico('copy', 15) + 'Скопировать</button><button class="btn"' + A('export-eps') + '>' + ico('dl', 15) + 'CSV</button></div></div></section>' +
+        '</div></div>';
+    
+    // Триггерим загрузку серверных данных сразу после отрисовки оболочки
+    setTimeout(() => loadDetectorData(), 0);
+    return h;
 }
-function openEpisode(id){
-const e=epById(id);if(!e){toast('Эпизод не найден — возможно, изменились пороги','warn');return;}
-snd('click');
-const sv=SEV[e.sev];
-const body='<div class="ep-dr-top" style="--sc:'+sv.c+'"><span class="sev-chip big" style="--sc:'+sv.c+'">'+sv.n+'</span><span class="ep-rule">'+ico(RULES[e.rule].ic,14)+RULES[e.rule].n+'</span></div>'+
-'<h4 class="dr-emp">'+esc(e.emp)+'</h4><div class="dr-sub">'+dFull(e.start)+' · <b class="mono">'+tHM(e.start)+'–'+tHM(e.end)+'</b> · '+esc(epDesc(e))+'</div>'+
-'<div class="stat-chips"><span class="stat-chip" style="--sc:#ff3b5c"><b>'+e.count+'</b>событий</span><span class="stat-chip" style="--sc:#ff3b5c"><b>'+e.skip+'</b>пропусков</span><span class="stat-chip" style="--sc:#ff9f2e"><b>'+e.del+'</b>удалений</span><span class="stat-chip" style="--sc:#8f6bff"><b>'+e.avg.toFixed(1).replace('.',',')+' с</b>ср. реакция</span></div>'+
-'<div class="src-chips"><span class="mini-chip">'+ico('phone',12)+' исходящие: '+e.srcOut+'</span><span class="mini-chip">'+ico('alert',12)+' пропущенные: '+e.srcMis+'</span>'+e.projs.map(p=>'<span class="mini-chip">'+esc(p)+'</span>').join('')+'</div>'+
-'<div class="dr-sec-t">Хронология окна</div>'+epTimeline(e)+
-'<div class="dr-sec-t">События эпизода</div>'+epEventsTable(e);
-const foot=(isStaff()?'<button class="btn"'+A('ep-registry','data-id="'+ea(e.id)+'"')+'>'+ico('rows',15)+'В реестр</button>':'')+'<button class="btn"'+A('ep-export','data-id="'+ea(e.id)+'"')+'>'+ico('dl',15)+'CSV</button><button class="btn btn-prime"'+A('ep-copy','data-id="'+ea(e.id)+'"')+'>'+ico('copy',15)+'Служебная сводка</button>';
-openDrawer('Разбор эпизода',body,foot,true);
+
+/* ---------- episode drawer (SERVER-AWARE) ---------- */
+function epTimeline(e) {
+    // Если есть серверные события (из openEpisode), используем их, иначе фоллбэк на клиентские
+    const evs = e.serverEvents || e.ids.map(id => S.calls.find(c => c.id === id)).filter(Boolean);
+    if (!evs.length) return '<div class="empty-mini">События не найдены</div>';
+    const a = e.start - 30000, b = e.end + 30000, W = 800, H = 96;
+    const X = t => 10 + (W - 20) * (t - a) / (b - a);
+    let s = '<line x1="10" y1="34" x2="' + (W - 10) + '" y2="34" class="gl"/><line x1="10" y1="66" x2="' + (W - 10) + '" y2="66" class="gl"/>';
+    s += '<text x="10" y="18" class="ax">пропуски</text><text x="10" y="88" class="ax">удаления</text>';
+    const span = b - a, stepMs = span > 3600000 ? 600000 : 300000;
+    for (let t = Math.ceil(a / stepMs) * stepMs; t <= b; t += stepMs) s += '<text x="' + X(t).toFixed(1) + '" y="52" class="ax" text-anchor="middle">' + tHM(t) + '</text>';
+    evs.forEach(c => {
+        const y = c.res === RES.D ? 66 : 34;
+        s += '<circle cx="' + X(c.t).toFixed(1) + '" cy="' + y + '" r="4.5" fill="' + RMETA[c.res].c + '"' + TT(tTime(c.t) + ' · ' + c.res + '|' + c.task + '|реакция: ' + c.rea + ' с · ' + phoneView(c.phone)) + '/>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart ep-tl">' + s + '</svg>';
 }
-function openHeat(emp,h){
-const evs=D.calls.filter(c=>c.emp===emp&&new Date(c.t).getHours()===h&&isBad(c.res)).sort((a,b)=>a.t-b.t);
-snd('click');
-const body='<h4 class="dr-emp">'+esc(emp)+'</h4><div class="dr-sub">'+pad(h)+':00–'+pad(h+1)+':00 · сбросов за период: <b>'+evs.length+'</b></div>'+
-'<div class="tbl-wrap slim"><table class="tbl"><thead><tr><th>Дата</th><th>Время</th><th>Результат</th><th>Задача</th><th>Реакция</th></tr></thead><tbody>'+
-evs.map(c=>'<tr><td class="mono">'+dShort(c.t)+'</td><td class="mono">'+tTime(c.t)+'</td><td><span class="res-chip" style="--rc:'+RMETA[c.res].c+'">'+esc(c.res)+'</span></td><td class="td-task">'+esc(c.task)+'</td><td class="mono">'+c.rea+' с</td></tr>').join('')+'</tbody></table></div>';
-openDrawer('Разбор часа',body,'<button class="btn"'+A('drawer-close')+'>Закрыть</button>',true);
+
+function epEventsTable(e) {
+    const evs = (e.serverEvents || e.ids.map(id => S.calls.find(c => c.id === id)).filter(Boolean)).sort((x, y) => x.t - y.t);
+    return '<div class="tbl-wrap slim"><table class="tbl"><thead><tr><th>Время</th><th>Результат</th><th>Задача</th><th>Реакция</th><th>Номер</th></tr></thead><tbody>' +
+        evs.map(c => '<tr><td class="mono">' + tTime(c.t) + '</td><td><span class="res-chip" style="--rc:' + RMETA[c.res].c + '">' + esc(c.res) + '</span></td><td class="td-task">' + esc(c.task) + '</td><td class="mono">' + c.rea + ' с</td><td class="mono ph' + (showFull() ? ' ph-full' : '') + '">' + esc(phoneView(c.phone)) + '</td></tr>').join('') + '</tbody></table></div>';
+}
+
+async function openEpisode(id) {
+    const e = epById(id);
+    if (!e) {
+        toast('Эпизод не найден — возможно, изменились пороги или данные', 'warn');
+        return;
+    }
+    snd('click');
+    openDrawer('Загрузка эпизода...', '<div class="empty-mini"><span class="spin"></span> Загружаем детали эпизода...</div>', '<button class="btn" data-action="drawer-close">Закрыть</button>');
+    
+    try {
+        const unmask = showFull() ? 1 : 0;
+        const res = await apiFetch(`/api/v1/detector/episodes/${id}?unmask=${unmask}`);
+        
+        // Внедряем серверные события в объект эпизода, чтобы старые функции отрисовки работали без изменений
+        if (res.events && Array.isArray(res.events)) {
+            e.serverEvents = res.events.map(c => ({
+                id: c.id,
+                t: new Date(c.event_ts).getTime(),
+                emp: c.employee_name || e.emp,
+                proj: c.project || '—',
+                task: c.task || '—',
+                res: c.result || '—',
+                rea: c.reaction_sec || 0,
+                phone: c.phone || '—'
+            }));
+        }
+        
+        const sv = SEV[e.sev] || SEV.critical;
+        const body = '<div class="ep-dr-top" style="--sc:' + sv.c + '"><span class="sev-chip big" style="--sc:' + sv.c + '">' + sv.n + '</span><span class="ep-rule">' + ico(RULES[e.rule].ic, 14) + RULES[e.rule].n + '</span></div>' +
+            '<h4 class="dr-emp">' + esc(e.emp) + '</h4><div class="dr-sub">' + dFull(e.start) + ' · <b class="mono">' + tHM(e.start) + '–' + tHM(e.end) + '</b> · ' + esc(epDesc(e)) + '</div>' +
+            '<div class="stat-chips"><span class="stat-chip" style="--sc:#ff3b5c"><b>' + e.count + '</b>событий</span><span class="stat-chip" style="--sc:#ff3b5c"><b>' + e.skip + '</b>пропусков</span><span class="stat-chip" style="--sc:#ff9f2e"><b>' + e.del + '</b>удалений</span><span class="stat-chip" style="--sc:#8f6bff"><b>' + (e.avg || 0).toFixed(1).replace('.', ',') + ' с</b>ср. реакция</span></div>' +
+            '<div class="src-chips"><span class="mini-chip">' + ico('phone', 12) + ' исходящие: ' + (e.srcOut || 0) + '</span><span class="mini-chip">' + ico('alert', 12) + ' пропущенные: ' + (e.srcMis || 0) + '</span>' + (e.projs || []).map(p => '<span class="mini-chip">' + esc(p) + '</span>').join('') + '</div>' +
+            '<div class="dr-sec-t">Хронология окна</div>' + epTimeline(e) +
+            '<div class="dr-sec-t">События эпизода</div>' + epEventsTable(e);
+            
+        const foot = (isStaff() ? '<button class="btn" data-action="ep-registry" data-emp="' + esc(e.emp) + '" data-day="' + e.day + '">' + ico('rows', 15) + 'В реестр</button>' : '') + 
+            '<button class="btn" data-action="ep-export" data-id="' + e.id + '">' + ico('dl', 15) + 'CSV</button><button class="btn btn-prime" data-action="ep-copy" data-id="' + e.id + '">' + ico('copy', 15) + 'Служебная сводка</button>';
+            
+        openDrawer('Разбор эпизода', body, foot, true);
+    } catch (err) {
+        closeDrawer();
+        toast('Эпизод не найден или ошибка загрузки: ' + err.message, 'warn');
+    }
 }
 /* ---------- registry ---------- */
 function regBase(){

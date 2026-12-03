@@ -192,11 +192,37 @@ const ACT={
 'heat':el=>openHeat(el.getAttribute('data-emp'),+el.getAttribute('data-h')),
 'ep-open':el=>openEpisode(el.getAttribute('data-id')),
 'ep-copy':el=>{const e=epById(el.getAttribute('data-id'));if(e)copyText(epSummaryText(e));},
-'ep-export':el=>{const e=epById(el.getAttribute('data-id'));if(!e)return;const evs=e.ids.map(id=>S.calls.find(c=>c.id===id)).filter(Boolean);download('episode_'+e.emp.split(' ')[0]+'_'+e.day+'.csv',csvCalls(evs));toast('CSV эпизода выгружен'+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');},
+'ep-export': el => {
+    const e = epById(el.getAttribute('data-id'));
+    if (!e) return;
+    // Используем серверные события, если они есть, иначе фоллбэк на клиентские
+    const evs = e.serverEvents || e.ids.map(id => S.calls.find(c => c.id === id)).filter(Boolean);
+    download('episode_' + e.emp.split(' ')[0] + '_' + e.day + '.csv', csvCalls(evs));
+    toast('CSV эпизода выгружен' + (showFull() ? ' · номера открыты' : ' · номера замаскированы'), 'ok');
+},
 'ep-registry':el=>{const e=epById(el.getAttribute('data-id'));if(!e)return;if(!isStaff()){toast('Реестр доступен руководителю и администратору','warn');return;}S.ui.reg={q:'',emp:e.emp,proj:'',res:[RES.P,RES.D],report:null,day:e.day,sort:'t',dir:1,page:1,per:25,sel:[]};closeDrawer();go('registry');},
 'copy-period':()=>copyText(periodSummary()),
 'export-eps':()=>{if(!D.episodes.length){toast('Нет эпизодов для выгрузки','warn');return;}download('oktell_episodes.csv',csvEps(D.episodes));toast('Сводка эпизодов выгружена','ok');},
-'thr-reset':()=>{S.settings.window=60;S.settings.burst=10;S.settings.critical=20;S.settings.rapid=5;S.settings.purge=30;S.settings.minAct=5;S.settings.rules={burst:true,rapid:true,chain:true,purge:true};snd('ok');commit();toast('Пороги сброшены к рекомендуемым','ok');},
+'thr-reset': async () => {
+    S.settings = {
+        window: 60, burst: 10, critical: 20, rapid: 5, purge: 30, minAct: 5,
+        rules: { burst: true, rapid: true, chain: true, purge: true }
+    };
+    snd('ok');
+    save();
+    try {
+        await apiFetch('/api/v1/detector/settings', {
+            method: 'PUT',
+            body: JSON.stringify(S.settings)
+        });
+        if (typeof loadDetectorData === 'function') {
+            await loadDetectorData();
+        }
+        toast('Пороги сброшены к рекомендуемым и пересчитаны на сервере', 'ok');
+    } catch (err) {
+        toast('Ошибка сброса порогов: ' + err.message, 'bad');
+    }
+},
 'reg-sort':el=>{const k=el.getAttribute('data-k');const f=S.ui.reg;if(f.sort===k)f.dir*=-1;else{f.sort=k;f.dir=k==='t'?-1:1;}snd('click');updateReg();},
 'reg-sel':el=>{const id=+el.getAttribute('data-id');const f=S.ui.reg;const i=f.sel.indexOf(id);if(i>=0)f.sel.splice(i,1);else f.sel.push(id);updateReg();},
 'reg-sel-all':()=>{const f=S.ui.reg;const all=regFiltered();const rows=all.slice((f.page-1)*f.per,f.page*f.per);const every=rows.length>0&&rows.every(c=>f.sel.indexOf(c.id)>=0);rows.forEach(c=>{const i=f.sel.indexOf(c.id);if(every&&i>=0)f.sel.splice(i,1);if(!every&&i<0)f.sel.push(c.id);});updateReg();},
