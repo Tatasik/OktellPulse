@@ -35,13 +35,13 @@ docker-compose.yml        — app + опциональный bundled-db
 backend/                  — FastAPI-приложение (этап 2)
   app/main.py             — точка входа: security headers, CSRF, /healthz
   app/config.py           — конфигурация из env
-  app/db.py               — пул asyncpg, init схемы, первый админ, аудит
+  app/db.py               — пул asyncpg, первый админ, аудит
   app/security.py         — Argon2id
   app/deps.py             — текущий пользователь по cookie, RBAC
   app/routers/auth.py     — login/logout/me/смена пароля, rate limit
   app/routers/users.py    — управление пользователями (admin), журнал аудита
-  app/schema.sql          — runtime-копия схемы (применяется при первом старте)
-  app/schema_v*.sql       — идемпотентные миграции (применяются при каждом старте)
+  alembic.ini             — конфиг Alembic
+  migrations/             — миграции схемы (0001_initial = этапы 2–5)
   static/index.html       — тестовая страница входа
 frontend/                 — переработка прототипа под API (этап 4+)
 ```
@@ -79,6 +79,7 @@ curl -s http://localhost:8090/healthz
 
 ## Журнал изменений
 
+- **2026-12-05 — переход на Alembic**: `schema.sql`/`schema_v*.sql` заменены миграцией `0001_initial` (backend/migrations); при старте контейнера выполняется `alembic upgrade head`; действующему серверу — однократно `docker compose run --rm app alembic stamp head` **до** первого up с новым образом (см. DEPLOY.md).
 - **2026-12-05, PR [#1](https://github.com/Tatasik/OktellPulse/pull/1) смержен в main** — предпродовые исправления:
   ручные записи реестра (schema_v5: `calls.report_id` допускает NULL; телефон обязателен при ручном создании),
   мутации реестра обёрнуты в транзакции вместе с пересчётом детектора и аудитом,
@@ -88,4 +89,4 @@ curl -s http://localhost:8090/healthz
 
 - изменения через PR/коммиты в `main`; на сервере — только `git pull`;
 - секреты только в `.env` на сервере, в git не попадают;
-- схема БД: правки в `docs/schema.sql` + синхронная правка `backend/app/schema.sql` (с этапа 3 переходим на Alembic-миграции).
+- схема БД: изменения — новой Alembic-миграцией (`alembic revision` в `backend/`); `docs/schema.sql` остаётся документом для обзора; контейнер применяет `alembic upgrade head` до старта приложения.
