@@ -147,6 +147,35 @@ docker compose up -d --build
 
 Конфигурация — только через `.env` (создаётся из `.env.example`), секреты в git не попадают.
 
+### Миграции схемы (Alembic, с 2026-12-05)
+
+Схема БД ведётся в Alembic (`backend/migrations`). Контейнер при старте сам
+выполняет `alembic upgrade head` до запуска приложения.
+
+**Однократно на действующем сервере** — схема уже накатана старым способом,
+поэтому помечаем базу как актуальную, ничего не выполняя. Строго ДО первого
+up с новым образом, иначе контейнер уйдёт в crash-loop (миграция 0001
+наткнётся на уже существующие таблицы):
+
+```bash
+git pull && docker compose build
+docker compose run --rm app alembic stamp head
+docker compose up -d
+docker compose exec app alembic current   # должно показать 0001 (head)
+```
+
+**Новая миграция** (в рабочей копии, затем PR):
+
+```bash
+cd backend
+alembic revision -m "краткое описание"
+# описать upgrade() в backend/migrations/versions/<hash>_*.py
+```
+
+**Новые установки** (чистая БД, в том числе профиль bundled-db) ничего
+штамповать не должны: `upgrade head` создаст всю схему с нуля — миграция
+0001_initial` содержит ровно то, что раньше давали `schema.sql` + v2–v5.
+
 ## Хранение и очистка (retention ≤ 1 года)
 
 - Бизнес-данные (`reports`, `calls`, `hourly_stats`, `ops_daily`, `status_log`, `episodes`) — удалять записи старше 365 дней.

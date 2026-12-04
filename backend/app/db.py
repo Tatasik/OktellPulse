@@ -1,6 +1,9 @@
-"""Пул соединений asyncpg, инициализация схемы и первого администратора."""
+"""Пул соединений asyncpg, первый администратор и единая точка аудита.
+
+Схему БД создаёт и обновляет Alembic (backend/migrations): контейнер
+выполняет 'alembic upgrade head' до старта приложения (см. Dockerfile).
+"""
 import asyncpg
-from pathlib import Path
 
 from . import config
 from .security import hash_password
@@ -11,8 +14,6 @@ pool: asyncpg.Pool | None = None
 async def init() -> None:
     global pool
     pool = await asyncpg.create_pool(config.PG_DSN, min_size=1, max_size=5)
-    await _init_schema()
-    await _apply_migrations()
     await _ensure_first_admin()
 
 
@@ -27,24 +28,6 @@ async def ping() -> bool:
             return (await c.fetchval("SELECT 1")) == 1
     except Exception:
         return False
-
-
-async def _init_schema() -> None:
-    """Базовая схема применяется один раз: ориентируемся на наличие таблицы users."""
-    async with pool.acquire() as c:
-        if await c.fetchval("SELECT to_regclass('public.users')") is not None:
-            return
-        sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
-        await c.execute(sql)
-
-
-async def _apply_migrations() -> None:
-    """Идемпотентные миграции schema_v*.sql — применяются при каждом старте."""
-    here = Path(__file__).parent
-    for path in sorted(here.glob("schema_v*.sql")):
-        sql = path.read_text(encoding="utf-8")
-        async with pool.acquire() as c:
-            await c.execute(sql)
 
 
 async def _ensure_first_admin() -> None:
