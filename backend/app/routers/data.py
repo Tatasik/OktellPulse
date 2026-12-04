@@ -197,9 +197,12 @@ async def snapshot(request: Request,
             f"WHERE {cond} ORDER BY s.event_ts", *args)
 
         # --- отчёты и справочник ---
-        reports = await c.fetch(
-            "SELECT id, type, filename, period_from, period_to, row_count, uploaded_at "
-            "FROM reports ORDER BY uploaded_at DESC, id DESC")
+        if op_emp is not None:
+            reports = []  # оператору список отчётов не нужен
+        else:
+            reports = await c.fetch(
+                "SELECT id, type, filename, period_from, period_to, row_count, uploaded_at "
+                "FROM reports ORDER BY uploaded_at DESC, id DESC")
         if op_emp is not None:
             employees = await c.fetch(
                 "SELECT e.id, e.full_name, e.excluded, coalesce(u.role,'operator') AS role "
@@ -272,8 +275,8 @@ async def calls_list(request: Request,
                      unmask: int = 0,
                      user: dict = Depends(require_user)):
     full = _check_unmask(user, unmask)
-    if user["role"] != "operator" and not is_staff(user):
-        raise HTTPException(403, "Реестр доступен руководителю и администратору")
+    # Оператор видит только свои записи (фильтр по op_emp ниже),
+    # admin/manager — весь реестр.
 
     limit = max(1, min(limit, MAX_PAGE))
     offset = max(0, offset)
@@ -411,8 +414,10 @@ async def call_create(body: CallIn, request: Request,
     if not (0 <= body.reaction_sec <= 9999):
         raise HTTPException(400, "Время реакции: 0–9999 секунд")
     ts = _parse_event_ts(body.event_ts)
-    phone = "".join(ch for ch in (body.phone or "") if ch.isdigit()) or None
-    async with db.pool.acquire() as c:
+    phone = "".join(ch for ch in (body.phone or "") if ch.isdigit())
+    if not phone:
+        raise HTTPException(400, "Укажите телефон: только цифры, например 79001234567")
+    async with db.pool.acquire() as c, c.transaction():
         emp_id = await _resolve_employee_id(c, body.employee)
         cid = await c.fetchval(
             "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
@@ -433,7 +438,7 @@ async def call_update(call_id: int, body: CallIn, request: Request,
     if not (0 <= body.reaction_sec <= 9999):
         raise HTTPException(400, "Время реакции: 0–9999 секунд")
     ts = _parse_event_ts(body.event_ts)
-    async with db.pool.acquire() as c:
+    async with db.pool.acquire() as c, c.transaction():
         row = await c.fetchrow("SELECT id FROM calls WHERE id = $1", call_id)
         if row is None:
             raise HTTPException(404, "Запись не найдена")
@@ -455,7 +460,7 @@ async def call_update(call_id: int, body: CallIn, request: Request,
 @router.delete("/calls/{call_id}")
 async def call_delete(call_id: int, request: Request,
                       user: dict = Depends(require_roles("admin", "manager"))):
-    async with db.pool.acquire() as c:
+    async with db.pool.acquire() as c, c.transaction():
         row = await c.fetchrow(
             "SELECT id, employee_id, result, "
             "       (event_ts AT TIME ZONE $1)::date AS day "
@@ -475,7 +480,7 @@ async def calls_bulk_delete(body: BulkDeleteIn, request: Request,
                             user: dict = Depends(require_roles("admin", "manager"))):
     if not body.ids:
         return {"ok": True, "deleted": 0, "episodes": 0}
-    async with db.pool.acquire() as c:
+    async with db.pool.acquire() as c, c.transaction():
         rows = await c.fetch(
             "SELECT id, (event_ts AT TIME ZONE $1)::date AS day "
             "FROM calls WHERE id = ANY($2::bigint[])", TZKEY, body.ids)

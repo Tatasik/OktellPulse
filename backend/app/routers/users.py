@@ -86,6 +86,8 @@ async def create_user(body: UserIn, request: Request,
                 raise HTTPException(status_code=409, 
                                     detail="У этого сотрудника уже есть учётная запись")
         
+        if await c.fetchval("SELECT 1 FROM users WHERE lower(login) = lower($1)", login):
+            raise HTTPException(status_code=409, detail="Логин уже занят")
         try:
             uid = await c.fetchval(
                 "INSERT INTO users(login, full_name, password_hash, role, employee_id) "
@@ -94,7 +96,8 @@ async def create_user(body: UserIn, request: Request,
                 body.role, emp_id
             )
         except UniqueViolationError:
-            raise HTTPException(status_code=409, detail="Логин уже занят")
+            raise HTTPException(status_code=409,
+                                detail="Логин уже занят или сотрудник уже имеет учётную запись")
         
         await db.audit(c, admin_user["id"], "user_create", "user", login,
                        f"Создан пользователь с ролью {body.role}",
@@ -129,21 +132,23 @@ async def patch_user(user_id: int, body: UserPatch, request: Request,
         args: list = []
         
         if body.full_name is not None and body.full_name.strip() != row["full_name"]:
-            # Проверяем, не занята ли учётка другим сотрудником с таким ФИО
-            conflict = await c.fetchval(
-                "SELECT id FROM users WHERE id != $1 AND employee_id IN "
-                "(SELECT id FROM employees WHERE normalize_name($2) = normalized)",
-                user_id, body.full_name.strip()
-            )
-            if conflict:
-                raise HTTPException(status_code=409,
-                                    detail="Учётка с таким ФИО уже существует")
-            
+            new_name = body.full_name.strip()
+            # Триггер auto_link_employee заполняет employee_id только при NULL,
+            # поэтому перенос привязки делаем явно: ищем сотрудника по ФИО.
+            emp = await c.fetchval(
+                "SELECT id FROM employees WHERE normalized = normalize_name($1)", new_name)
+            if emp is not None:
+                conflict = await c.fetchval(
+                    "SELECT id FROM users WHERE employee_id = $1 AND id != $2",
+                    emp, user_id)
+                if conflict:
+                    raise HTTPException(status_code=409,
+                                        detail="У сотрудника с таким ФИО уже есть учётная запись")
+                sets.append("employee_id = $" + str(len(args) + 1))
+                args.append(emp)
             sets.append("full_name = $" + str(len(args) + 1))
-            args.append(body.full_name.strip())
+            args.append(new_name)
             changes.append("ФИО")
-            
-            # Обновляем employee_id через триггер (он сработает автоматически)
         
         if body.role is not None and body.role != row["role"]:
             sets.append("role = $" + str(len(args) + 1))
