@@ -35,8 +35,13 @@ class ChangePasswordIn(BaseModel):
 
 
 def _locked(key: str) -> bool:
+    now = time.monotonic()
+    # Подчищаем истекшие блокировки, чтобы словарь не рос бесконечно
+    expired = [k for k, v in _locks.items() if v[1] <= now]
+    for k in expired:
+        _locks.pop(k, None)
     entry = _locks.get(key)
-    return bool(entry and entry[1] > time.monotonic())
+    return bool(entry and entry[1] > now)
 
 
 def _register_fail(key: str) -> None:
