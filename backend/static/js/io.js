@@ -147,6 +147,28 @@ openDrawer('Предпросмотр · '+esc(file.name),body,foot,true);
 const csvSafe=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;if(/[";\n\r]/.test(s))s='"'+s.replace(/"/g,'""')+'"';return s;};
 const csvCalls=arr=>['Дата;Время;Сотрудник;Проект;Задача;Результат;Реакция (сек);Номер'].concat(arr.map(c=>[dFull(c.t),tTime(c.t),c.emp,c.proj,c.task,c.res,c.rea,phoneView(c.phone)].map(csvSafe).join(';'))).join('\n');
 const csvEps=eps=>['Серьёзность;Сотрудник;Дата;Начало;Конец;Правило;Событий;Пропусков;Удалений;Ср.реакция (с);Проекты'].concat(eps.map(e=>[SEV[e.sev].n,e.emp,dFull(e.start),tHM(e.start),tHM(e.end),RULES[e.rule].n,e.count,e.skip,e.del,e.avg.toFixed(1).replace('.',','),e.projs.join(', ')].map(csvSafe).join(';'))).join('\n');
+async function srvExportCalls(ids){
+if(!isStaff()){toast('Экспорт доступен руководителю и администратору','warn');return;}
+const f=S.ui.reg;
+let unmask=0;
+if(showFull()){
+const reason=(window.prompt('В экспорт войдут ПОЛНЫЕ номера. Укажите причину (попадёт в журнал аудита):')||'').trim();
+if(reason.length<5){toast('Причина обязательна: не короче 5 символов','warn');return;}
+unmask=1;window.SRV_EXPORT_REASON=reason;
+}
+const p=new URLSearchParams();
+p.set('unmask',String(unmask));
+if(unmask)p.set('reason',window.SRV_EXPORT_REASON);
+if(f.q)p.set('q',f.q);
+if(f.emp)p.set('emp',f.emp);
+if(f.proj)p.set('proj',f.proj);
+if(f.res&&f.res.length)p.set('res',f.res.join(','));
+if(f.report)p.set('report',String(f.report));
+if(f.day)p.set('day',f.day);else{p.set('from',S.ui.from);p.set('to',S.ui.to);}
+if(ids&&ids.length)p.set('ids',ids.join(','));
+p.set('sort',f.sort||'t');p.set('dir',f.dir>0?'1':'-1');
+window.location.href='/api/v1/export/calls?'+p.toString();
+}
 /* ---------- actions ---------- */
 const ACT={
 'nav':el=>{const r=el.getAttribute('data-r');if(allowedRoutes().indexOf(r)<0){toast('Недостаточно прав для этого раздела','warn');return;}if(r!=='me')S.ui.preview=null;snd('click');document.body.classList.remove('nav-open');$('#scrim').classList.remove('show');go(r);},
@@ -194,8 +216,18 @@ const ACT={
 'reg-sel':el=>{const id=+el.getAttribute('data-id');const f=S.ui.reg;const i=f.sel.indexOf(id);if(i>=0)f.sel.splice(i,1);else f.sel.push(id);updateReg();},
 'reg-sel-all':()=>{const f=S.ui.reg;const all=regFiltered();const rows=all.slice((f.page-1)*f.per,f.page*f.per);const every=rows.length>0&&rows.every(c=>f.sel.indexOf(c.id)>=0);rows.forEach(c=>{const i=f.sel.indexOf(c.id);if(every&&i>=0)f.sel.splice(i,1);if(!every&&i<0)f.sel.push(c.id);});updateReg();},
 'reg-sel-clear':()=>{S.ui.reg.sel=[];updateReg();},
-'reg-export':()=>{const arr=regFiltered();if(!arr.length){toast('Нечего выгружать','warn');return;}download('oktell_events.csv',csvCalls(arr));toast('Выгружено строк: '+arr.length+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');},
-'reg-export-sel':()=>{const f=S.ui.reg;const arr=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);if(!arr.length){toast('Нечего выгружать','warn');return;}download('oktell_selected.csv',csvCalls(arr));toast('Выгружено строк: '+arr.length+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');},
+'reg-export':()=>{const arr=regFiltered();if(!arr.length){toast('Нечего выгружать','warn');return;}srvExportCalls(null);},
+'reg-export-sel':()=>{const f=S.ui.reg;const arr=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);if(!arr.length){toast('Нечего выгружать','warn');return;}srvExportCalls(arr.map(c=>c.id));},
+'reg-reveal':async el=>{if(!isStaff()){toast('Раскрытие номера доступно руководителю и администратору','warn');return;}
+const id=+el.getAttribute('data-id');const c=S.calls.find(x=>x.id===id);if(!c)return;
+const reason=(window.prompt('Раскрыть номер '+c.emp+' ('+dShort(c.t)+' '+tTime(c.t)+')
+Причина попадёт в журнал аудита:')||'').trim();
+if(!reason){return;}
+if(reason.length<5){toast('Причина обязательна: не короче 5 символов','warn');return;}
+try{const d=await apiFetch('/api/v1/calls/'+id+'/reveal',{method:'POST',body:JSON.stringify({reason:reason})});
+if(navigator.clipboard)try{await navigator.clipboard.writeText(d.phone||'');}catch(e2){}
+toast('Номер раскрыт: '+(d.phone||'—')+' (в буфере обмена)','ok');}
+catch(e){toast(e.message||'Не удалось раскрыть номер','warn');}},
 'reg-page':el=>{S.ui.reg.page+=+el.getAttribute('data-d');snd('click');updateReg();},
 'reg-res':el=>{const r=el.getAttribute('data-r');const f=S.ui.reg;const i=f.res.indexOf(r);if(i>=0)f.res.splice(i,1);else f.res.push(r);f.page=1;snd('click');commit();},
 'reg-clear':()=>{S.ui.reg={q:'',emp:'',proj:'',res:[],report:null,day:null,sort:'t',dir:-1,page:1,per:S.ui.reg.per,sel:[]};commit();},

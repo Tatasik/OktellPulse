@@ -79,6 +79,7 @@ curl -s http://localhost:8090/healthz
 
 ## Журнал изменений
 
+- **2026-12-05, этап 8.4** — ужесточение маскирования: раскрытие конкретного номера с причиной (`POST /calls/{id}/reveal`), серверный CSV-экспорт с проверкой прав (`GET /export/calls`), любое `unmask=1` требует причину; всё с аудит-записью и rate limit 60/час.
 - **2026-12-05 — переход на Alembic**: `schema.sql`/`schema_v*.sql` заменены миграцией `0001_initial` (backend/migrations); при старте контейнера выполняется `alembic upgrade head`; действующему серверу — однократно `docker compose run --rm app alembic stamp head` **до** первого up с новым образом (см. DEPLOY.md).
 - **2026-12-05, PR [#1](https://github.com/Tatasik/OktellPulse/pull/1) смержен в main** — предпродовые исправления:
   ручные записи реестра (schema_v5: `calls.report_id` допускает NULL; телефон обязателен при ручном создании),

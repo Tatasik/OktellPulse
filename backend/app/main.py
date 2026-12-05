@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
-from .routers import auth, users, employees, reports, data, detector
+from .routers import auth, users, employees, reports, data, detector, export
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -57,4 +57,5 @@ app.include_router(employees.router)
 app.include_router(reports.router)
 app.include_router(data.router)
 app.include_router(detector.router)
+app.include_router(export.router)
 app.mount("/", StaticFiles(directory="static", html=True), name="static")
