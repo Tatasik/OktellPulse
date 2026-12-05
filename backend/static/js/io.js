@@ -220,8 +220,7 @@ const ACT={
 'reg-export-sel':()=>{const f=S.ui.reg;const arr=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);if(!arr.length){toast('Нечего выгружать','warn');return;}srvExportCalls(arr.map(c=>c.id));},
 'reg-reveal':async el=>{if(!isStaff()){toast('Раскрытие номера доступно руководителю и администратору','warn');return;}
 const id=+el.getAttribute('data-id');const c=S.calls.find(x=>x.id===id);if(!c)return;
-const reason=(window.prompt('Раскрыть номер '+c.emp+' ('+dShort(c.t)+' '+tTime(c.t)+')
-Причина попадёт в журнал аудита:')||'').trim();
+const reason=(window.prompt('Раскрыть номер '+c.emp+' ('+dShort(c.t)+' '+tTime(c.t)+')\nПричина попадёт в журнал аудита:')||'').trim();
 if(!reason){return;}
 if(reason.length<5){toast('Причина обязательна: не короче 5 символов','warn');return;}
 try{const d=await apiFetch('/api/v1/calls/'+id+'/reveal',{method:'POST',body:JSON.stringify({reason:reason})});
