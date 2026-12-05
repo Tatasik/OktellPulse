@@ -111,10 +111,14 @@ const mapEmployee = r => ({
 });
 
 /* ---------- загрузка снапшота ---------- */
+let UNMASK_REASON = ''; // причина снятия маски; живёт только в рамках сессии, не сохраняется
+
 async function fetchSnapshot() {
-  const unmask = (S.ui.unmask && isStaff() && !S.ui.preview) ? 1 : 0;
+  let unmask = (S.ui.unmask && isStaff() && !S.ui.preview) ? 1 : 0;
+  if (unmask && !UNMASK_REASON) { S.ui.unmask = false; save(); unmask = 0; }
   const f = encodeURIComponent(S.ui.from), t = encodeURIComponent(S.ui.to);
-  const q = '?from=' + f + '&to=' + t + '&date_from=' + f + '&date_to=' + t + '&unmask=' + unmask;
+  const q = '?from=' + f + '&to=' + t + '&date_from=' + f + '&date_to=' + t + '&unmask=' + unmask
+    + (unmask ? '&reason=' + encodeURIComponent(UNMASK_REASON) : '');
   const urls = SRV_DATA.url ? [SRV_DATA.url] : DATA_API.snapshot;
   let last = null;
   for (let i = 0; i < urls.length; i++) {
@@ -337,7 +341,12 @@ ACT['rep-del-yes'] = async function (el) {
 /* ---------- маска и период ---------- */
 CH['unmask'] = function (el) {
   if (!isStaff()) { toast('Снимать маску могут руководитель и администратор', 'warn'); render(); return; }
-  S.ui.unmask = !el.checked; save();
+  if (!el.checked) { UNMASK_REASON = ''; S.ui.unmask = false; save(); }
+  else {
+    const reason = (window.prompt('Причина снятия маски (попадёт в журнал аудита):') || '').trim();
+    if (reason.length < 5) { toast('Причина обязательна: не короче 5 символов', 'warn'); el.checked = false; render(); return; }
+    UNMASK_REASON = reason; S.ui.unmask = true; save();
+  }
   snd(S.ui.unmask ? 'warn' : 'click');
   loadServerData(true).then(() => {
     toast(S.ui.unmask
