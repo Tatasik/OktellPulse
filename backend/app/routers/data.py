@@ -86,11 +86,15 @@ async def _operator_employee(c, user):
     return await c.fetchval("SELECT employee_id FROM users WHERE id = $1", user["id"])
 
 
-def _check_unmask(user, unmask: int) -> bool:
+def _check_unmask(user, unmask: int, reason: str | None = None) -> bool:
+    """Раскрытие пачки номеров: только admin/manager и только с причиной (аудит)."""
     if not unmask:
         return False
     if user["role"] not in ("admin", "manager"):
         raise HTTPException(403, "Полные номера доступны руководителю и администратору")
+    r = (reason or "").strip()
+    if len(r) < 5:
+        raise HTTPException(400, "Укажите причину раскрытия номеров (не короче 5 символов) — она попадёт в журнал аудита")
     return True
 
 # ---------- Общие константы и утилиты для других роутеров ----------
@@ -134,8 +138,9 @@ async def snapshot(request: Request,
                    from_: str | None = Query(None, alias="from"),
                    to: str | None = None,
                    unmask: int = 0,
+                   reason: str | None = Query(None),
                    user: dict = Depends(require_user)):
-    full = _check_unmask(user, unmask)
+    full = _check_unmask(user, unmask, reason)
     async with db.pool.acquire() as c:
         bmin, bmax = await _bounds(c)
         d_from = _parse_day(from_, "from") or bmin
@@ -217,7 +222,8 @@ async def snapshot(request: Request,
         if full and calls:
             await db.audit(c, user["id"], "mask_off", "calls", None,
                            f"Просмотр полных номеров: {len(calls)} записей за "
-                           f"{d_from.isoformat()}–{d_to.isoformat()}",
+                           f"{d_from.isoformat()}–{d_to.isoformat()}; "
+                           f"причина: {(reason or '').strip()}",
                            request.client.host, request.headers.get("user-agent"))
 
     return {
@@ -273,8 +279,9 @@ async def calls_list(request: Request,
                      offset: int = 0,
                      exclude: int = 0,
                      unmask: int = 0,
+                     reason: str | None = Query(None),
                      user: dict = Depends(require_user)):
-    full = _check_unmask(user, unmask)
+    full = _check_unmask(user, unmask, reason)
     # Оператор видит только свои записи (фильтр по op_emp ниже),
     # admin/manager — весь реестр.
 
@@ -344,7 +351,8 @@ async def calls_list(request: Request,
 
         if full and rows:
             await db.audit(c, user["id"], "mask_off", "calls", None,
-                           f"Реестр: просмотр полных номеров, {len(rows)} из {total}",
+                           f"Реестр: просмотр полных номеров, {len(rows)} из {total}; "
+                           f"причина: {(reason or '').strip()}",
                            request.client.host, request.headers.get("user-agent"))
 
     return {
