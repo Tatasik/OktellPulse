@@ -359,7 +359,7 @@ function startUnmaskTick() {
   UNMASK_TICK = setInterval(function () {
     UNMASK_LEFT--;
     const el = $('#unmask-left');
-    if (el) el.textContent = fmtSec(Math.max(0, UNMASK_LEFT));
+    if (el) el.textContent = fmtMMSS(Math.max(0, UNMASK_LEFT));
     if (UNMASK_LEFT <= 0) {
       clearInterval(UNMASK_TICK); UNMASK_TICK = null;
       loadServerData(true).then(function () { toast('5 минут истекли — номера снова скрыты', 'ok'); });
