@@ -36,36 +36,89 @@ async def _resolve_employees(c, names):
 
 
 async def _insert_rows(c, rid, parsed, emp_ids):
+    """Загрузка строк отчёта: COPY во временную таблицу, затем
+    INSERT ... ON CONFLICT DO NOTHING по уникальным индексам (миграция 0002).
+
+    Дубли пропускаются молча: событие уже есть в базе (пересекающиеся выгрузки)
+    или повторено внутри самого файла. Возвращает число пропущенных дублей.
+    """
     if not parsed.rows:
-        return
+        return 0
     if parsed.type in ("out", "missed"):
         recs = [(rid, r["event_ts"], r["phone"], emp_ids.get(r["employee"]),
                  r["project"], r["task"], r["result"], r["reaction_sec"], parsed.type)
                 for r in parsed.rows]
+        await c.execute(
+            "CREATE TEMP TABLE imp_calls(report_id bigint, event_ts timestamptz, "
+            "phone text, employee_id bigint, project text, task text, result text, "
+            "reaction_sec integer, source text) ON COMMIT DROP")
         await c.copy_records_to_table(
-            "calls", records=recs,
+            "imp_calls", records=recs,
             columns=["report_id", "event_ts", "phone", "employee_id",
                      "project", "task", "result", "reaction_sec", "source"])
+        ins = await c.fetchval(
+            "WITH ins AS ("
+            "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
+            "                  result, reaction_sec, source) "
+            "SELECT report_id, event_ts, phone, employee_id, project, task, result, "
+            "       reaction_sec, source FROM imp_calls "
+            "ON CONFLICT (event_ts, employee_id, source) DO NOTHING RETURNING 1) "
+            "SELECT count(*) FROM ins")
+        return len(recs) - int(ins or 0)
     elif parsed.type == "hourly":
         recs = [(rid, r["day"], r["interval"], r["total"], r["served"], r["lost"])
                 for r in parsed.rows]
+        await c.execute(
+            "CREATE TEMP TABLE imp_hourly(report_id bigint, day date, interval text, "
+            "total integer, served integer, lost integer) ON COMMIT DROP")
         await c.copy_records_to_table(
-            "hourly_stats", records=recs,
+            "imp_hourly", records=recs,
             columns=["report_id", "day", "interval", "total", "served", "lost"])
+        ins = await c.fetchval(
+            "WITH ins AS ("
+            "INSERT INTO hourly_stats(report_id, day, interval, total, served, lost) "
+            "SELECT report_id, day, interval, total, served, lost FROM imp_hourly "
+            "ON CONFLICT (day, interval) DO NOTHING RETURNING 1) "
+            "SELECT count(*) FROM ins")
+        return len(recs) - int(ins or 0)
     elif parsed.type == "ops":
         recs = [(rid, emp_ids.get(r["employee"]), r["day"], r["sys_sec"], r["break_sec"],
                  r["inbound_sec"], r["outbound_sec"], r["talk_sec"], r["utilization"], r["out_sec"])
                 for r in parsed.rows]
+        await c.execute(
+            "CREATE TEMP TABLE imp_ops(report_id bigint, employee_id bigint, day date, "
+            "sys_sec integer, break_sec integer, inbound_sec integer, outbound_sec integer, "
+            "talk_sec integer, utilization smallint, out_sec integer) ON COMMIT DROP")
         await c.copy_records_to_table(
-            "ops_daily", records=recs,
+            "imp_ops", records=recs,
             columns=["report_id", "employee_id", "day", "sys_sec", "break_sec",
                      "inbound_sec", "outbound_sec", "talk_sec", "utilization", "out_sec"])
+        ins = await c.fetchval(
+            "WITH ins AS ("
+            "INSERT INTO ops_daily(report_id, employee_id, day, sys_sec, break_sec, "
+            "                      inbound_sec, outbound_sec, talk_sec, utilization, out_sec) "
+            "SELECT report_id, employee_id, day, sys_sec, break_sec, inbound_sec, "
+            "       outbound_sec, talk_sec, utilization, out_sec FROM imp_ops "
+            "ON CONFLICT (employee_id, day) DO NOTHING RETURNING 1) "
+            "SELECT count(*) FROM ins")
+        return len(recs) - int(ins or 0)
     elif parsed.type == "status":
         recs = [(rid, r["event_ts"], emp_ids.get(r["employee"]), r["status"], r["prev_status_min"])
                 for r in parsed.rows]
+        await c.execute(
+            "CREATE TEMP TABLE imp_status(report_id bigint, event_ts timestamptz, "
+            "employee_id bigint, status text, prev_status_min integer) ON COMMIT DROP")
         await c.copy_records_to_table(
-            "status_log", records=recs,
+            "imp_status", records=recs,
             columns=["report_id", "event_ts", "employee_id", "status", "prev_status_min"])
+        ins = await c.fetchval(
+            "WITH ins AS ("
+            "INSERT INTO status_log(report_id, event_ts, employee_id, status, prev_status_min) "
+            "SELECT report_id, event_ts, employee_id, status, prev_status_min FROM imp_status "
+            "ON CONFLICT (event_ts, employee_id) DO NOTHING RETURNING 1) "
+            "SELECT count(*) FROM ins")
+        return len(recs) - int(ins or 0)
+    return 0
 
 
 async def _fail_job(c, job_id, reason):
@@ -116,6 +169,7 @@ async def import_report(request: Request,
         await c.execute("UPDATE import_jobs SET status='importing', report_type=$2 WHERE id=$1",
                         job_id, parsed.type)
 
+        dups = 0
         try:
             async with c.transaction():
                 emp_ids, fresh = await _resolve_employees(c, parsed.employees)
@@ -125,7 +179,7 @@ async def import_report(request: Request,
                     "VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",
                     parsed.type, filename, digest, parsed.period_from, parsed.period_to,
                     len(parsed.rows), user["id"])
-                await _insert_rows(c, rid, parsed, emp_ids)
+                dups = await _insert_rows(c, rid, parsed, emp_ids)
         except UniqueViolationError:
             await _fail_job(c, job_id, "дубликат содержимого файла")
             raise HTTPException(409, "Отчёт с таким содержимым уже есть в базе")
@@ -135,8 +189,8 @@ async def import_report(request: Request,
 
         await c.execute(
             "UPDATE import_jobs SET status='done', finished_at=now(), errors=$2::jsonb WHERE id=$1",
-            job_id, json.dumps({"errors": parsed.errors, "warnings": parsed.warnings},
-                               ensure_ascii=False))
+            job_id, json.dumps({"errors": parsed.errors, "warnings": parsed.warnings,
+                                "duplicates": dups}, ensure_ascii=False))
 
         # §8.2: синхронный пересчёт эпизодов детектора за период отчёта.
         # События в calls добавляют только отчёты типов out/missed.
@@ -147,6 +201,7 @@ async def import_report(request: Request,
 
         await db.audit(c, user["id"], "report_import", "report", str(rid),
                        f"{filename}: {len(parsed.rows)} записей, тип {parsed.type}, "
+                       f"дублей пропущено: {dups}, "
                        f"эпизодов после пересчёта: {ep}",
                        request.client.host, request.headers.get("user-agent"))
 
@@ -159,6 +214,7 @@ async def import_report(request: Request,
         },
         "total_rows": parsed.total_rows,
         "skipped": parsed.skipped,
+        "duplicates": dups,
         "errors": parsed.errors,
         "warnings": parsed.warnings,
         "episodes": ep,
