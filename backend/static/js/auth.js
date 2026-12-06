@@ -164,7 +164,7 @@ const body='<div class="pf-top"><span class="ava big" style="--ah:'+hueOf(u.name
 '<div class="sess-row"><span>Роль</span><b>'+ROLE[u.role].n+'</b></div>'+
 '<div class="sess-row"><span>Сессия</span><b>httpOnly-cookie · токен недоступен скриптам</b></div>'+
 '<div class="sess-row"><span>Срок действия</span><b>На сервере: 8 ч · 30 дней с «Запомнить»</b></div>'+
-'<div class="sess-row"><span>Маска номеров</span><b>'+(isStaff()?(S.ui.unmask?'Снята — номера открыты':'Включена — номера скрыты'):'Всегда включена')+'</b></div></div>'+
+'<div class="sess-row"><span>Маска номеров</span><b>'+(isStaff()?(showFull()?'Снята — номера открыты ещё '+fmtMMSS(UNMASK_LEFT):'Включена — номера скрыты'):'Всегда включена')+'</b></div></div>'+
 '<div class="dr-sec-t">Сменить пароль</div>'+
 '<div class="form"><label class="fld"><span>Текущий пароль</span><input class="inp" type="password" id="pf-old" autocomplete="current-password"></label>'+
 '<div class="fld-2"><label class="fld"><span>Новый пароль</span><input class="inp" type="password" id="pf-new" autocomplete="new-password"></label>'+

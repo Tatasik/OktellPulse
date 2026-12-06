@@ -81,12 +81,12 @@ return '<div class="hero rv"><div class="hero-t"><h2>'+title+'</h2><p>'+sub+'</p
 }
 const chip=(txt,c)=>'<span class="h-chip" style="--hc:'+(c||'#19c8ff')+'">'+txt+'</span>';
 function reportsInRange(){return S.reports.filter(r=>r.from<=S.ui.to&&r.to>=S.ui.from);}
-function epById(id){return D.episodes.find(e=>e.id===id)||ME_EPS.find(e=>e.id===id);}
+function epById(id){const t=String(id);return D.episodes.find(e=>String(e.id)===t)||ME_EPS.find(e=>String(e.id)===t);}
 function epDesc(e){
-if(e.rule==='burst')return e.count+' сбросов за '+Math.max(1,Math.round((e.end-e.start)/60000))+' мин (окно '+e.extra.win+' мин)';
+if(e.rule==='burst')return e.count+' сбросов за '+Math.max(1,Math.round((e.end-e.start)/60000))+' мин (окно '+(e.extra.win||'?')+' мин)';
 if(e.rule==='rapid')return 'средняя реакция '+e.avg.toFixed(1).replace('.',',')+' с на '+e.count+' сбросах за день';
 if(e.rule==='chain')return e.count+' удалений подряд за '+Math.max(1,Math.round((e.end-e.start)/60000))+' мин';
-if(e.rule==='purge')return fmtPct(e.extra.share)+' действий за день — удаления ('+e.count+' из '+e.extra.total+')';
+if(e.rule==='purge')return (e.extra.share==null?'—':fmtPct(e.extra.share))+' действий за день — удаления ('+e.count+' из '+(e.extra.total||'?')+')';
 return '';
 }
 function epRow(e){
@@ -340,6 +340,16 @@ function epEventsTable(e) {
         evs.map(c => '<tr><td class="mono">' + tTime(c.t) + '</td><td><span class="res-chip" style="--rc:' + RMETA[c.res].c + '">' + esc(c.res) + '</span></td><td class="td-task">' + esc(c.task) + '</td><td class="mono">' + c.rea + ' с</td><td class="mono ph' + (showFull() ? ' ph-full' : '') + '">' + esc(phoneView(c.phone)) + '</td></tr>').join('') + '</tbody></table></div>';
 }
 
+function epSummaryText(e){
+return 'СЛУЖЕБНАЯ СВОДКА · Oktell Pulse\n'+
+'Сотрудник: '+e.emp+'\nПериод: '+dFull(e.start)+' '+tHM(e.start)+'–'+tHM(e.end)+'\n'+
+'Паттерн: '+RULES[e.rule].n+' ('+SEV[e.sev].n.toLowerCase()+')\n'+
+'Событий: '+e.count+' (пропусков: '+e.skip+', удалений: '+e.del+')\n'+
+'Среднее время реакции: '+(e.avg||0).toFixed(1).replace('.',',')+' с\n'+
+'Источники: исходящие — '+(e.srcOut||0)+', пропущенные — '+(e.srcMis||0)+'\n'+
+'Проекты: '+(e.projs||[]).join(', ')+'\n'+
+'Комментарий: '+epDesc(e)+'. Плотность превышает настроенные пороги — рекомендуется разбор с сотрудником.';
+}
 async function openEpisode(id) {
     const e = epById(id);
     if (!e) {
@@ -375,7 +385,7 @@ async function openEpisode(id) {
             '<div class="dr-sec-t">Хронология окна</div>' + epTimeline(e) +
             '<div class="dr-sec-t">События эпизода</div>' + epEventsTable(e);
 
-        const foot = (isStaff() ? '<button class="btn" data-action="ep-registry" data-emp="' + esc(e.emp) + '" data-day="' + e.day + '">' + ico('rows', 15) + 'В реестр</button>' : '') +
+        const foot = (isStaff() ? '<button class="btn" data-action="ep-registry" data-id="' + e.id + '" data-emp="' + esc(e.emp) + '" data-day="' + e.day + '">' + ico('rows', 15) + 'В реестр</button>' : '') +
             '<button class="btn" data-action="ep-export" data-id="' + e.id + '">' + ico('dl', 15) + 'CSV</button><button class="btn btn-prime" data-action="ep-copy" data-id="' + e.id + '">' + ico('copy', 15) + 'Служебная сводка</button>';
 
         openDrawer('Разбор эпизода', body, foot, true);
@@ -422,6 +432,7 @@ rows.map(c=>'<tr class="'+(sel[c.id]?'sel':'')+'"'+A('rec-open','data-id="'+c.id
 '<td class="ck"><button class="ckbox'+(sel[c.id]?' on':'')+'"'+A('reg-sel','data-id="'+c.id+'"')+' aria-label="Выбрать">'+(sel[c.id]?ico('check',12):'')+'</button></td>'+
 '<td class="mono nw">'+dShort(c.t)+' <b>'+tTime(c.t)+'</b></td><td class="nw">'+esc(c.emp)+(empByName(c.emp)&&empByName(c.emp).role!=='operator'?' <span class="mini-chip mgr">рук.</span>':'')+'</td><td class="nw">'+esc(c.proj)+'</td><td class="td-task hide-sm">'+esc(c.task)+'</td>'+
 '<td><span class="res-chip" style="--rc:'+RMETA[c.res].c+'">'+esc(c.res)+'</span></td>'+
+'<td class="mono nw">'+c.rea+' с'+(isBad(c.res)&&c.rea<=2?' <span class="fast">⚡</span>':'')+'</td>'+
 '<td class="mono ph hide-sm'+(showFull()?' ph-full':'')+'">'+(showFull()?'<button class="ph-copy"'+A('reg-copy-phone','data-num="'+ea(c.phone)+'"')+TT('Клик — скопировать номер в буфер обмена')+'>'+esc(phoneView(c.phone))+' '+ico('copy',11)+'</button>':esc(phoneView(c.phone)))+'</td></tr>').join('')+'</tbody></table></div>'+
 '<div class="pager"><span class="pg-info">стр. <b>'+f.page+'</b> из '+pages+' · '+fmtInt(all.length)+' записей</span><div class="pg-btns"><select class="sel sm" data-ch="per" aria-label="На странице"><option value="25"'+(f.per===25?' selected':'')+'>25</option><option value="50"'+(f.per===50?' selected':'')+'>50</option><option value="100"'+(f.per===100?' selected':'')+'>100</option></select><button class="btn-ic"'+A('reg-page','data-d="-1"')+(f.page<=1?' disabled':'')+' aria-label="Назад">'+ico('chevL',16)+'</button><button class="btn-ic"'+A('reg-page','data-d="1"')+(f.page>=pages?' disabled':'')+' aria-label="Вперёд">'+ico('chevR',16)+'</button></div></div>';
 }
@@ -510,7 +521,7 @@ function repList(){
 if(!S.reports.length)return emptyMini('Отчётов пока нет — загрузите первый CSV');
 return '<div class="rep-rows">'+S.reports.slice().sort((a,b)=>b.up-a.up).map(r=>{
 const rt=RTYPES[r.type]||RTYPES.manual;
-return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'""')+TT('Удалить отчёт|Вместе со всеми его записями; эпизоды детектора пересчитаются. Отменить нельзя.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
+return '<div class="rep-row rv"><span class="rep-ic" style="--fc:'+rt.c+'">'+ico(rt.ic,17)+'</span><div class="rep-main"><b>'+esc(r.name)+'</b><span class="rep-meta">'+rt.n+' · '+fmtInt(r.rows)+' строк · период '+dShort(new Date(r.from+'T12:00:00').getTime())+'–'+dShort(new Date(r.to+'T12:00:00').getTime())+' · загружен '+dFull(r.up)+' '+tHM(r.up)+'</span></div><button class="btn sm"'+A('rep-view','data-id="'+r.id+'"')+'>'+ico('eye',14)+'Записи</button><button class="btn-ic danger"'+A('rep-del','data-id="'+r.id+'"')+TT('Удалить отчёт|Вместе со всеми его записями; эпизоды детектора пересчитаются. Отменить нельзя.')+' aria-label="Удалить">'+ico('trash',16)+'</button></div>';
 }).join('')+'</div>';
 }
 function empStats(name){

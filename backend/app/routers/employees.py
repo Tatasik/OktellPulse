@@ -43,6 +43,18 @@ async def sync_employees(body: EmployeeSyncIn,
                     "WHERE employee_id IS NULL AND normalize_name(full_name) = normalize_name($2)",
                     eid, name
                 )
+
+                # Руководители иногда принимают звонки, но дисциплинарные взыскания
+                # к ним не применяются: в общую статистику и детектор не входят.
+                # Флаг ставится один раз при создании — дальше им управляют вручную
+                # в «Сотрудниках», повторный sync его не перезатирает.
+                await c.execute(
+                    "UPDATE employees SET excluded = true "
+                    "WHERE id = $1 AND EXISTS ("
+                    "SELECT 1 FROM users u WHERE u.employee_id = $1 "
+                    "AND u.role IN ('manager','admin'))",
+                    eid
+                )
         
         # Возвращаем всех сотрудников
         all_emps = await c.fetch(
