@@ -21,8 +21,14 @@ const TT=s=>' data-tt="'+ea(s)+'"';
 const initials=n=>String(n||'').split(/\s+/).map(w=>w[0]||'').slice(0,2).join('').toUpperCase();
 const debounce=(fn,ms)=>{let t;return function(){clearTimeout(t);const a=arguments;t=setTimeout(()=>fn.apply(null,a),ms);};};
 const download=(name,text,mime)=>{const b=new Blob(['\ufeff'+text],{type:(mime||'text/csv')+';charset=utf-8'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),800);};
-const copyText=txt=>{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>toast('Скопировано в буфер обмена','ok')).catch(()=>fallbackCopy(txt));}else fallbackCopy(txt);};
-const fallbackCopy=txt=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Скопировано в буфер обмена','ok');}catch(e){toast('Не удалось скопировать','warn');}ta.remove();};
+/* копирование в буфер: secure context -> navigator.clipboard, иначе fallback
+   execCommand (работает и на http). silent=true — тосты выводит вызывающий. */
+const copyText=async(s,silent)=>{if(!s)return false;let ok=false;
+try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(s);ok=true;}}catch(e){}
+if(!ok){try{const ta=document.createElement('textarea');ta.value=s;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,s.length);ok=document.execCommand('copy');document.body.removeChild(ta);}catch(e2){ok=false;}}
+if(ok&&!silent)toast('Скопировано в буфер обмена','ok');
+if(!ok)toast('Не удалось скопировать','warn');
+return ok;};
 /* ---------- icons ---------- */
 const I={
 grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
