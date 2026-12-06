@@ -179,7 +179,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 | `rapid_sec` | `rapid` |
 | `purge_pct` | `purge` |
 | `min_events` | `minAct` |
-| `burst`, `critical`, `rules`, `exclude_managers` | 同名 |
+| `burst`, `critical`, `rules`, `exclude_managers` |同名 |
 
 ## 6. Фронтенд: как устроен
 
