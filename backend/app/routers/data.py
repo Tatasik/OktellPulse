@@ -11,6 +11,7 @@
 from datetime import date, datetime, time
 import time as systime
 
+from asyncpg.exceptions import UniqueViolationError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
@@ -465,11 +466,16 @@ async def call_create(body: CallIn, request: Request,
         raise HTTPException(400, "Укажите телефон: только цифры, например 79001234567")
     async with db.pool.acquire() as c, c.transaction():
         emp_id = await _resolve_employee_id(c, body.employee)
-        cid = await c.fetchval(
-            "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
-            "                result, reaction_sec, source) "
-            "VALUES(NULL, $1, $2, $3, $4, $5, $6, $7, 'manual') RETURNING id",
-            ts, phone, emp_id, body.project, body.task, body.result, body.reaction_sec)
+        try:
+            cid = await c.fetchval(
+                "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
+                "                result, reaction_sec, source) "
+                "VALUES(NULL, $1, $2, $3, $4, $5, $6, $7, 'manual') RETURNING id",
+                ts, phone, emp_id, body.project, body.task, body.result, body.reaction_sec)
+        except UniqueViolationError:
+            raise HTTPException(
+                409, "Дубликат: у этого оператора уже есть событие в эту секунду "
+                     "(дата/время + оператор должны быть уникальны)")
         ep = await _recompute_days(c, [ts.astimezone(TZ).date()])
         await db.audit(c, user["id"], "call_create", "call", str(cid),
                        f"Создана запись вручную ({body.employee}, {body.project}); "
@@ -491,10 +497,15 @@ async def call_update(call_id: int, body: CallIn, request: Request,
         emp_id = await _resolve_employee_id(c, body.employee)
         old_day = await c.fetchval(
             "SELECT (event_ts AT TIME ZONE $1)::date FROM calls WHERE id = $2", TZKEY, call_id)
-        await c.execute(
-            "UPDATE calls SET event_ts=$1, employee_id=$2, project=$3, task=$4, "
-            "result=$5, reaction_sec=$6 WHERE id=$7",
-            ts, emp_id, body.project, body.task, body.result, body.reaction_sec, call_id)
+        try:
+            await c.execute(
+                "UPDATE calls SET event_ts=$1, employee_id=$2, project=$3, task=$4, "
+                "result=$5, reaction_sec=$6 WHERE id=$7",
+                ts, emp_id, body.project, body.task, body.result, body.reaction_sec, call_id)
+        except UniqueViolationError:
+            raise HTTPException(
+                409, "Дубликат: у этого оператора уже есть событие в эту секунду "
+                     "(дата/время + оператор должны быть уникальны)")
         ep = await _recompute_days(c, [old_day, ts.astimezone(TZ).date()])
         await db.audit(c, user["id"], "call_update", "call", str(call_id),
                        f"Изменена запись вручную ({body.employee}, {body.project}); "
