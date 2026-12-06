@@ -277,6 +277,7 @@ ACT['imp-confirm'] = async function () {
     snd('ok');
     toast('Импортировано на сервер: ' + rows + ' записей из «' + c.name + '»', 'ok');
     if (r.skipped) toast('Пропущено строк: ' + r.skipped + ' — смотрите журнал импорта', 'warn');
+    if (r.duplicates) toast('Дубликаты пропущены: ' + r.duplicates + ' — такие события уже были в базе', 'info');
     if (r.warnings && r.warnings.length) toast('Предупреждений: ' + r.warnings.length, 'warn');
     if (r.employees && r.employees.new && r.employees.new.length)
       toast('Новых сотрудников в справочнике: ' + r.employees.new.length, 'info');
