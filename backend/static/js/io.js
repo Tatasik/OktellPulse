@@ -150,15 +150,8 @@ const csvEps=eps=>['Серьёзность;Сотрудник;Дата;Нача�
 async function srvExportCalls(ids){
 if(!isStaff()){toast('Экспорт доступен руководителю и администратору','warn');return;}
 const f=S.ui.reg;
-let unmask=0;
-if(showFull()){
-const reason=(window.prompt('В экспорт войдут ПОЛНЫЕ номера. Укажите причину (попадёт в журнал аудита):')||'').trim();
-if(reason.length<5){toast('Причина обязательна: не короче 5 символов','warn');return;}
-unmask=1;window.SRV_EXPORT_REASON=reason;
-}
 const p=new URLSearchParams();
-p.set('unmask',String(unmask));
-if(unmask)p.set('reason',window.SRV_EXPORT_REASON);
+p.set('unmask',showFull()?'1':'0');
 if(f.q)p.set('q',f.q);
 if(f.emp)p.set('emp',f.emp);
 if(f.proj)p.set('proj',f.proj);
@@ -168,6 +161,27 @@ if(f.day)p.set('day',f.day);else{p.set('from',S.ui.from);p.set('to',S.ui.to);}
 if(ids&&ids.length)p.set('ids',ids.join(','));
 p.set('sort',f.sort||'t');p.set('dir',f.dir>0?'1':'-1');
 window.location.href='/api/v1/export/calls?'+p.toString();
+}
+/* ---------- поиск звонков по точному номеру по всей базе (8.4b) ---------- */
+const isPhoneQuery=q=>String(q||'').replace(/\D/g,'').length>=6;
+async function srvPhoneSearch(q){
+if(!isStaff()){toast('Поиск по номеру доступен руководителю и администратору','warn');return;}
+const digits=String(q).replace(/\D/g,'');
+try{
+const d=await apiFetch('/api/v1/calls?phone='+encodeURIComponent(digits)+'&sort=t&dir=-1&limit=200');
+const items=((d&&d.items)||[]).map(mapCall);
+const full=!!d.unmasked;
+let h='<p class="confirm-txt">Точное совпадение цифр номера · найдено звонков: <b>'+fmtInt(items.length)+'</b>'+(d.total>items.length?' (показаны первые '+items.length+' из '+fmtInt(d.total)+')':'')+' · вся база без ограничения по периоду.</p>';
+if(items.length){
+h+='<div class="tbl-wrap"><table class="tbl reg"><thead><tr><th>Дата / время</th><th>Сотрудник</th><th class="hide-sm">Проект</th><th class="hide-sm">Задача</th><th>Результат</th><th>Реакция</th><th>Номер</th></tr></thead><tbody>'+
+items.map(c=>'<tr><td class="mono nw">'+dFull(c.t)+' '+tTime(c.t)+'</td><td>'+esc(c.emp)+'</td><td class="hide-sm">'+esc(c.proj)+'</td><td class="hide-sm">'+esc(c.task)+'</td><td>'+esc(c.res)+'</td><td class="mono">'+c.rea+' с</td><td class="mono ph'+(full?' ph-full':'')+'">'+esc(phoneView(c.phone))+(full?' <button class="btn-ic"'+A('reg-copy-phone','data-num="'+ea(c.phone)+'"')+' aria-label="Скопировать номер">'+ico('copy',12)+'</button>':'')+'</td></tr>').join('')+
+'</tbody></table></div>';
+}else h+='<div class="empty-mini">'+ico('info',20)+'<span>Звонков с таким номером в базе нет — проверьте, что номер полный.</span></div>';
+openDrawer('Звонки по номеру · '+ea(digits),h,'',true);
+}catch(e){
+if(e.status===401){doLogout('expired');return;}
+toast(e.message||'Поиск не удался','bad');
+}
 }
 /* ---------- actions ---------- */
 const ACT={
@@ -218,15 +232,13 @@ const ACT={
 'reg-sel-clear':()=>{S.ui.reg.sel=[];updateReg();},
 'reg-export':()=>{const arr=regFiltered();if(!arr.length){toast('Нечего выгружать','warn');return;}srvExportCalls(null);},
 'reg-export-sel':()=>{const f=S.ui.reg;const arr=S.calls.filter(c=>f.sel.indexOf(c.id)>=0);if(!arr.length){toast('Нечего выгружать','warn');return;}srvExportCalls(arr.map(c=>c.id));},
-'reg-reveal':async el=>{if(!isStaff()){toast('Раскрытие номера доступно руководителю и администратору','warn');return;}
-const id=+el.getAttribute('data-id');const c=S.calls.find(x=>x.id===id);if(!c)return;
-const reason=(window.prompt('Раскрыть номер '+c.emp+' ('+dShort(c.t)+' '+tTime(c.t)+')\nПричина попадёт в журнал аудита:')||'').trim();
-if(!reason){return;}
-if(reason.length<5){toast('Причина обязательна: не короче 5 символов','warn');return;}
-try{const d=await apiFetch('/api/v1/calls/'+id+'/reveal',{method:'POST',body:JSON.stringify({reason:reason})});
-if(navigator.clipboard)try{await navigator.clipboard.writeText(d.phone||'');}catch(e2){}
-toast('Номер раскрыт: '+(d.phone||'—')+' (в буфере обмена)','ok');}
-catch(e){toast(e.message||'Не удалось раскрыть номер','warn');}},
+/* 8.4b: клик по раскрытому номеру копирует его в буфер обмена */
+'reg-copy-phone':async el=>{
+const num=el.getAttribute('data-num')||'';
+if(!num)return;
+const ok=await copyText(num,true);
+if(ok)toast('Скопировано: '+num,'ok');
+},
 'reg-page':el=>{S.ui.reg.page+=+el.getAttribute('data-d');snd('click');updateReg();},
 'reg-res':el=>{const r=el.getAttribute('data-r');const f=S.ui.reg;const i=f.res.indexOf(r);if(i>=0)f.res.splice(i,1);else f.res.push(r);f.page=1;snd('click');commit();},
 'reg-clear':()=>{S.ui.reg={q:'',emp:'',proj:'',res:[],report:null,day:null,sort:'t',dir:-1,page:1,per:S.ui.reg.per,sel:[]};commit();},
@@ -309,6 +321,7 @@ document.addEventListener('keydown',e=>{
 if(e.key==='Escape'){closeDrawer();document.body.classList.remove('nav-open');$('#scrim').classList.remove('show');}
 if(e.key==='Enter'&&e.target&&(e.target.id==='li-login'||e.target.id==='li-pass')){e.preventDefault();doLogin();}
 if(e.key==='Enter'&&e.target&&e.target.id==='view-name')ACT['view-save']();
+if(e.key==='Enter'&&e.target&&e.target.id==='reg-q'&&isPhoneQuery(e.target.value)){e.preventDefault();snd('click');srvPhoneSearch(e.target.value);}
 if(e.key==='/'&&SESS&&S.ui.route==='registry'&&!$('#drawer').classList.contains('open')){
 const tag=(e.target.tagName||'').toLowerCase();
 if(tag!=='input'&&tag!=='select'&&tag!=='textarea'){e.preventDefault();const i=$('#reg-q');if(i)i.focus();}

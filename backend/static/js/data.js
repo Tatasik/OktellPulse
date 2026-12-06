@@ -18,6 +18,7 @@ const DATA_API = {
 
 let SRV_DATA = { bounds: null, loaded: false, loading: false, url: null, truncated: false };
 window.SRV_MASKED = true;
+var UNMASK_LEFT = 0, UNMASK_TICK = null; // окно раскрытия номеров (сек); срок считает сервер
 const PENDING_FILES = new Map();
 
 /* ---------- эпизоды детектора (сервер) ---------- */
@@ -111,14 +112,10 @@ const mapEmployee = r => ({
 });
 
 /* ---------- загрузка снапшота ---------- */
-let UNMASK_REASON = ''; // причина снятия маски; живёт только в рамках сессии, не сохраняется
-
 async function fetchSnapshot() {
-  let unmask = (S.ui.unmask && isStaff() && !S.ui.preview) ? 1 : 0;
-  if (unmask && !UNMASK_REASON) { S.ui.unmask = false; save(); unmask = 0; }
+  const unmask = (UNMASK_LEFT > 0 && isStaff() && !S.ui.preview) ? 1 : 0;
   const f = encodeURIComponent(S.ui.from), t = encodeURIComponent(S.ui.to);
-  const q = '?from=' + f + '&to=' + t + '&date_from=' + f + '&date_to=' + t + '&unmask=' + unmask
-    + (unmask ? '&reason=' + encodeURIComponent(UNMASK_REASON) : '');
+  const q = '?from=' + f + '&to=' + t + '&date_from=' + f + '&date_to=' + t + '&unmask=' + unmask;
   const urls = SRV_DATA.url ? [SRV_DATA.url] : DATA_API.snapshot;
   let last = null;
   for (let i = 0; i < urls.length; i++) {
@@ -135,6 +132,12 @@ function applySnapshot(d) {
   SRV_DATA.truncated = !!(d.truncated || meta.truncated);
   const unmasked = d.unmasked !== undefined ? !!d.unmasked : (meta.masked === false);
   window.SRV_MASKED = !unmasked;
+  const left = +pick(d, ['unmask_left'], 0) || 0;
+  if (unmasked && left > 0) { UNMASK_LEFT = left; startUnmaskTick(); }
+  else if (UNMASK_LEFT > 0 && !unmasked) {
+    UNMASK_LEFT = 0; clearInterval(UNMASK_TICK); UNMASK_TICK = null;
+    toast('Окно раскрытия истекло — номера снова скрыты', 'ok');
+  }
 
   S.calls = (d.calls || []).map(mapCall).filter(c => c.t != null);
   S.hourly = (d.hourly || []).map(mapHourly);
@@ -219,6 +222,17 @@ const _enterApp = enterApp;
 enterApp = async function () {
   await loadServerData(false);
   _enterApp();
+  // 8.4b: после перезагрузки страницы восстанавливаем окно раскрытия, если оно ещё активно на сервере
+  if (isStaff() && !S.ui.preview) {
+    try {
+      const st = await apiFetch('/api/v1/unmask/status');
+      if (st && st.active && +st.left > 0) {
+        UNMASK_LEFT = +st.left; startUnmaskTick();
+        toast('Окно раскрытия номеров ещё активно: ' + fmtSec(UNMASK_LEFT), 'warn');
+        await loadServerData(true);
+      }
+    } catch (e) { /* нет соединения — работаем с маской */ }
+  }
 };
 
 const _handleFiles = handleFiles;
@@ -339,20 +353,38 @@ ACT['rep-del-yes'] = async function (el) {
 };
 
 /* ---------- маска и период ---------- */
-CH['unmask'] = function (el) {
-  if (!isStaff()) { toast('Снимать маску могут руководитель и администратор', 'warn'); render(); return; }
-  if (!el.checked) { UNMASK_REASON = ''; S.ui.unmask = false; save(); }
-  else {
-    const reason = (window.prompt('Причина снятия маски (попадёт в журнал аудита):') || '').trim();
-    if (reason.length < 5) { toast('Причина обязательна: не короче 5 символов', 'warn'); el.checked = false; render(); return; }
-    UNMASK_REASON = reason; S.ui.unmask = true; save();
+/* ---------- окно раскрытия номеров (8.4b): срок считает сервер, фронт показывает отсчёт ---------- */
+function startUnmaskTick() {
+  clearInterval(UNMASK_TICK);
+  UNMASK_TICK = setInterval(function () {
+    UNMASK_LEFT--;
+    const el = $('#unmask-left');
+    if (el) el.textContent = fmtSec(Math.max(0, UNMASK_LEFT));
+    if (UNMASK_LEFT <= 0) {
+      clearInterval(UNMASK_TICK); UNMASK_TICK = null;
+      loadServerData(true).then(function () { toast('5 минут истекли — номера снова скрыты', 'ok'); });
+    }
+  }, 1000);
+}
+ACT['unmask-start'] = async function () {
+  if (!isStaff()) { toast('Полные номера доступны руководителю и администратору', 'warn'); return; }
+  try {
+    const d = await apiFetch('/api/v1/unmask/start', { method: 'POST' });
+    UNMASK_LEFT = +pick(d, ['left'], 300) || 300;
+    startUnmaskTick();
+    await loadServerData(true);
+    toast('Номера раскрыты на 5 минут · клик по номеру копирует его · просмотр записан в журнал', 'warn');
+  } catch (e) {
+    if (e.status === 401) { doLogout('expired'); return; }
+    toast(e.message || 'Не удалось раскрыть номера', 'bad');
   }
-  snd(S.ui.unmask ? 'warn' : 'click');
-  loadServerData(true).then(() => {
-    toast(S.ui.unmask
-      ? 'Маска снята: полные номера выданы сервером, просмотр записан в журнал'
-      : 'Маска включена — номера снова скрыты', S.ui.unmask ? 'warn' : 'ok');
-  });
+};
+ACT['unmask-stop'] = async function () {
+  UNMASK_LEFT = 0; clearInterval(UNMASK_TICK); UNMASK_TICK = null;
+  try { await apiFetch('/api/v1/unmask/stop', { method: 'POST' }); }
+  catch (e) { if (e.status === 401) { doLogout('expired'); return; } }
+  await loadServerData(true);
+  toast('Маска включена — номера скрыты', 'ok');
 };
 CH['from'] = function (el) {
   if (!el.value) return;
