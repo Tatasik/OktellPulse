@@ -17,6 +17,7 @@ const DATA_API = {
 };
 
 let SRV_DATA = { bounds: null, loaded: false, loading: false, url: null, truncated: false };
+try { SRV_DATA.url = localStorage.getItem('oktell-snapshot-url'); } catch (e) { SRV_DATA.url = null; }
 window.SRV_MASKED = true;
 var UNMASK_LEFT = 0, UNMASK_TICK = null; // окно раскрытия номеров (сек); срок считает сервер
 const PENDING_FILES = new Map();
@@ -116,10 +117,10 @@ async function fetchSnapshot() {
   const unmask = (UNMASK_LEFT > 0 && isStaff() && !S.ui.preview) ? 1 : 0;
   const f = encodeURIComponent(S.ui.from), t = encodeURIComponent(S.ui.to);
   const q = '?from=' + f + '&to=' + t + '&date_from=' + f + '&date_to=' + t + '&unmask=' + unmask;
-  const urls = SRV_DATA.url ? [SRV_DATA.url] : DATA_API.snapshot;
+  const urls = (SRV_DATA.url ? [SRV_DATA.url] : []).concat(DATA_API.snapshot.filter(u => u !== SRV_DATA.url));
   let last = null;
   for (let i = 0; i < urls.length; i++) {
-    try { const d = await apiFetch(urls[i] + q); SRV_DATA.url = urls[i]; return d; }
+    try { const d = await apiFetch(urls[i] + q); SRV_DATA.url = urls[i]; try { localStorage.setItem('oktell-snapshot-url', urls[i]); } catch (e2) {} return d; }
     catch (e) { if (e.status === 401) throw e; last = e; }
   }
   throw last || new Error('Сервер данных недоступен');
@@ -221,6 +222,7 @@ applyPreset = function (p) {
 const _enterApp = enterApp;
 enterApp = async function () {
   await loadServerData(false);
+  await loadEpisodes(true);
   _enterApp();
   // 8.4b: после перезагрузки страницы восстанавливаем окно раскрытия, если оно ещё активно на сервере
   if (isStaff() && !S.ui.preview) {

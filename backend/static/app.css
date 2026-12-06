@@ -139,6 +139,7 @@ input,select{font-family:inherit;color:inherit}
 .span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-12{grid-column:span 12}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;transition:border-color .2s}
 .card:hover{border-color:var(--line2)}
+.card:not(.sticky){content-visibility:auto;contain-intrinsic-size:auto 320px}
 .card-h{display:flex;align-items:center;gap:9px;padding:13px 17px;border-bottom:1px solid var(--line);color:var(--cyan)}
 .card-h h3{font-size:13.5px;font-weight:800;color:var(--tx);letter-spacing:.01em;flex:1}
 .card-hint{font-size:11px;color:var(--tx3)}
