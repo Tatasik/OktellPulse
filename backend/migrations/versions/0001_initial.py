@@ -1,15 +1,10 @@
 """Начальная схема: этапы 2-5 (бывшие schema.sql + миграции v2-v5).
 
-SQL выполняется по одиночным операторам: asyncpg не допускает
-несколько команд в одном prepared statement.
-
-
 Revision ID: 0001
 Revises:
 Create Date: 2026-12-05
 
 """
-import re
 from typing import Sequence, Union
 
 from alembic import op
@@ -329,16 +324,21 @@ ALTER TABLE calls ALTER COLUMN report_id DROP NOT NULL;
 """
 
 
-def _split_sql(sql: str) -> list[str]:
+QUOTE = chr(39)   # одиночная кавычка
+DOLLAR = chr(36)  # доллар
+NL = chr(10)
+
+
+def _split_sql(sql):
     """Делим скрипт на одиночные операторы: драйвер asyncpg не допускает
     несколько команд в одном prepared statement (см. миграцию 0002).
-    Учитываем $-тела функций/DO-блоков и одинарные кавычки;
-    построчные комментарии -- убираем, чтобы ';' в них не мешал."""
-    lines = [ln for ln in sql.splitlines() if not ln.lstrip().startswith('--')]
-    s = '\n'.join(lines)
-    parts: list[str] = []
-    buf: list[str] = []
-    tag = ''
+    Учитываем долларовые тела функций и DO-блоков и одинарные кавычки;
+    построчные комментарии убираем, чтобы точка с запятой в них не мешала."""
+    lines = [ln for ln in sql.splitlines() if not ln.lstrip().startswith("--")]
+    s = NL.join(lines)
+    parts = []
+    buf = []
+    tag = ""
     in_q = False
     i, n = 0, len(s)
     while i < n:
@@ -347,48 +347,40 @@ def _split_sql(sql: str) -> list[str]:
             if s.startswith(tag, i):
                 buf.append(tag)
                 i += len(tag)
-                tag = ''
+                tag = ""
             else:
                 buf.append(ch)
             i += 1
             continue
-        if ch == "'":
+        if ch == QUOTE:
             in_q = not in_q
             buf.append(ch)
             i += 1
             continue
-        if not in_q and ch == '
-
-def downgrade() -> None:
-    raise NotImplementedError("Откат начальной схемы не предусмотрен: схема создаётся деплоем заново")
-:
-            m = re.match(r'\$[A-Za-z_]*\
-
-def downgrade() -> None:
-    raise NotImplementedError("Откат начальной схемы не предусмотрен: схема создаётся деплоем заново")
-, s[i:])
-            if m:
-                tag = m.group(0)
+        if not in_q and ch == DOLLAR:
+            j = s.find(DOLLAR, i + 1)
+            if j != -1 and j - i <= 24 and all(ch2.isalpha() or ch2 == "_" for ch2 in s[i + 1:j]):
+                tag = s[i:j + 1]
                 buf.append(tag)
-                i += len(tag)
+                i = j + 1
                 continue
         buf.append(ch)
-        if not in_q and ch == ';':
-            stmt = ''.join(buf).strip()
+        if not in_q and ch == ";":
+            stmt = "".join(buf).strip()
             if stmt:
                 parts.append(stmt)
             buf = []
         i += 1
-    tail = ''.join(buf).strip()
-    if tail:
-        parts.append(tail)
+    tail2 = "".join(buf).strip()
+    if tail2:
+        parts.append(tail2)
     return parts
 
 
 def upgrade() -> None:
     bind = op.get_bind()
-    # Каждый оператор отдельно: multi-statement в prepared statement запрещён.
-    # Выполнение всех операторов в одном exec_driver_sql падает на свежей БД.
+    # Каждый оператор отдельно: несколько команд в одном prepared statement
+    # драйвер asyncpg не выполняет (свежая установка падала бы на upgrade head).
     for chunk in (BASE, M2, M3, M4, M5):
         for stmt in _split_sql(chunk):
             bind.exec_driver_sql(stmt)
