@@ -1,8 +1,8 @@
-"""Этап 8.4: серверный CSV-экспорт реестра и раскрытие конкретного номера.
+"""Этап 8.4b: серверный CSV-экспорт реестра.
 
-Раскрытие номера (unmask) и экспорт с полными номерами — только admin/manager,
-обязательно с причиной, которая попадает в append-only audit_log. Раскрытие и
-экспорт ограничены по частоте (на пользователя).
+Полные номера в экспорте — только admin/manager и только пока активно окно
+раскрытия (грант на сервере, data.py); каждый экспорт пишется в append-only
+audit_log. Экспорт с полными номерами ограничен по частоте (на пользователя).
 """
 import csv
 import io
@@ -10,15 +10,14 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
 
 from .. import db
 from ..deps import require_roles
-from .data import SORT_MAP, _bounds, _mask, _naive, _parse_day, _phone, _range
+from .data import SORT_MAP, _bounds, _naive, _parse_day, _phone, _range, _full_unmask
 
 router = APIRouter(prefix="/api/v1", tags=["export"])
 
-RATE_MAX = 60          # раскрытий/экспортов с полными номерами на пользователя
+RATE_MAX = 60          # экспортов с полными номерами на пользователя
 RATE_WINDOW = 3600     # за час
 _rate: dict[str, list[float]] = {}
 
@@ -30,33 +29,6 @@ def _rate_hit(key: str) -> None:
         raise HTTPException(429, "Слишком много раскрытий номеров за час. Обратитесь к администратору, если это системная задача")
     fresh.append(now)
     _rate[key] = fresh
-
-
-def _require_reason(reason) -> str:
-    r = (reason or "").strip()
-    if len(r) < 5:
-        raise HTTPException(400, "Укажите причину (не короче 5 символов) — она попадёт в журнал аудита")
-    return r
-
-
-class RevealIn(BaseModel):
-    reason: str
-
-
-@router.post("/calls/{call_id}/reveal")
-async def reveal_call(call_id: int, body: RevealIn, request: Request,
-                      user: dict = Depends(require_roles("admin", "manager"))):
-    """Раскрыть номер одной конкретной записи. Причина обязательна, аудит пишется."""
-    reason = _require_reason(body.reason)
-    _rate_hit("reveal:" + str(user["id"]))
-    async with db.pool.acquire() as c:
-        row = await c.fetchrow("SELECT id, phone FROM calls WHERE id = $1", call_id)
-        if row is None:
-            raise HTTPException(404, "Запись не найдена")
-        await db.audit(c, user["id"], "mask_off", "call", str(call_id),
-                       "Раскрыт номер конкретной записи. Причина: " + reason,
-                       request.client.host, request.headers.get("user-agent"))
-    return {"id": row["id"], "phone": row["phone"]}
 
 
 @router.get("/export/calls")
@@ -73,15 +45,11 @@ async def export_calls(request: Request,
                        sort: str = "t",
                        dir: int = -1,
                        unmask: int = 0,
-                       reason: str | None = None,
                        user: dict = Depends(require_roles("admin", "manager"))):
-    """CSV реестра. Фильтры те же, что у /calls; unmask=1 требует причину."""
-    full = False
-    export_reason = None
-    if unmask:
-        export_reason = _require_reason(reason)
+    """CSV реестра. Фильтры те же, что у /calls; полные номера — только в окне раскрытия."""
+    full = _full_unmask(user, unmask)
+    if full:
         _rate_hit("export:" + str(user["id"]))
-        full = True
 
     order = SORT_MAP.get(sort, "c.event_ts")
     direction = "ASC" if dir > 0 else "DESC"
@@ -142,8 +110,7 @@ async def export_calls(request: Request,
 
         await db.audit(c, user["id"], "export", "calls", None,
                        "Экспорт реестра: " + str(len(rows)) + " строк; номера "
-                       + ("ПОЛНЫЕ" if full else "замаскированы")
-                       + (("; причина: " + export_reason) if export_reason else ""),
+                       + ("ПОЛНЫЕ (окно раскрытия)" if full else "замаскированы"),
                        request.client.host, request.headers.get("user-agent"))
 
     def safe(v) -> str:
@@ -166,4 +133,3 @@ async def export_calls(request: Request,
     body = "\ufeff" + buf.getvalue()
     return Response(content=body, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=\"" + filename + "\""})
-

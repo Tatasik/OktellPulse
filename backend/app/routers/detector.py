@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from .. import db
 from .. import detector as det
 from ..deps import require_roles, require_user
-from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone
+from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone, _full_unmask
 
 router = APIRouter(prefix="/api/v1/detector", tags=["detector"])
 
@@ -170,7 +170,7 @@ async def get_episode(episode_id: int, request: Request, unmask: int = 0,
         emp = await _operator_emp(c, user)
         if user["role"] == "operator" and ep["employee_id"] != emp:
             raise HTTPException(403, "Недостаточно прав")
-        full = bool(unmask) and user["role"] in ("admin", "manager")
+        full = _full_unmask(user, unmask)
         rows = await c.fetch(
             "SELECT id, event_ts, phone, project, task, result, reaction_sec, source "
             "FROM calls WHERE id = ANY($1::bigint[]) ORDER BY event_ts",

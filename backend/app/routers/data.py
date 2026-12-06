@@ -9,6 +9,7 @@
 Номера маскируются на сервере; полный номер — только admin/manager + аудит.
 """
 from datetime import date, datetime, time
+import time as systime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -86,16 +87,26 @@ async def _operator_employee(c, user):
     return await c.fetchval("SELECT employee_id FROM users WHERE id = $1", user["id"])
 
 
-def _check_unmask(user, unmask: int, reason: str | None = None) -> bool:
-    """Раскрытие пачки номеров: только admin/manager и только с причиной (аудит)."""
-    if not unmask:
-        return False
+# --- Окно раскрытия номеров (8.4b): admin/manager открывает окно на 5 минут,
+# срок считает сервер (источник истины), фронтенд только показывает отсчёт.
+# Пока окно активно, snapshot/calls/эпизоды/экспорт отдают полные номера.
+UNMASK_WINDOW_SEC = 300
+_unmask_grants: dict[int, float] = {}  # user_id -> unix-время окончания окна
+
+
+def _unmask_left(user) -> int:
     if user["role"] not in ("admin", "manager"):
-        raise HTTPException(403, "Полные номера доступны руководителю и администратору")
-    r = (reason or "").strip()
-    if len(r) < 5:
-        raise HTTPException(400, "Укажите причину раскрытия номеров (не короче 5 символов) — она попадёт в журнал аудита")
-    return True
+        return 0
+    left = int(_unmask_grants.get(user["id"], 0.0) - systime.time())
+    if left <= 0:
+        _unmask_grants.pop(user["id"], None)
+        return 0
+    return left
+
+
+def _full_unmask(user, unmask: int) -> bool:
+    """Полные номера — только при активном окне раскрытия (fail-closed)."""
+    return bool(unmask) and _unmask_left(user) > 0
 
 # ---------- Общие константы и утилиты для других роутеров ----------
 import os
@@ -133,14 +144,45 @@ async def data_bounds(user: dict = Depends(require_user)):
     return {"min": a.isoformat(), "max": b.isoformat(), "tz": TZKEY}
 
 
+@router.post("/unmask/start")
+async def unmask_start(request: Request, user: dict = Depends(require_roles("admin", "manager"))):
+    """Открыть окно раскрытия номеров на 5 минут (аудит: mask_off)."""
+    until = systime.time() + UNMASK_WINDOW_SEC
+    _unmask_grants[user["id"]] = until
+    async with db.pool.acquire() as c:
+        await db.audit(c, user["id"], "mask_off", "calls", None,
+                       "Открыто окно раскрытия номеров на 5 минут: полные номера "
+                       "в снапшоте, реестре, эпизодах детектора и экспорте",
+                       request.client.host, request.headers.get("user-agent"))
+    return {"active": True, "left": UNMASK_WINDOW_SEC,
+            "until": datetime.fromtimestamp(until, TZ).isoformat(timespec="seconds")}
+
+
+@router.post("/unmask/stop")
+async def unmask_stop(request: Request, user: dict = Depends(require_roles("admin", "manager"))):
+    """Закрыть окно раскрытия раньше срока (аудит: mask_on)."""
+    had = _unmask_grants.pop(user["id"], None) is not None
+    if had:
+        async with db.pool.acquire() as c:
+            await db.audit(c, user["id"], "mask_on", "calls", None,
+                           "Окно раскрытия закрыто вручную — номера снова замаскированы",
+                           request.client.host, request.headers.get("user-agent"))
+    return {"active": False}
+
+
+@router.get("/unmask/status")
+async def unmask_status(user: dict = Depends(require_user)):
+    left = _unmask_left(user)
+    return {"active": left > 0, "left": left}
+
+
 @router.get("/data")
 async def snapshot(request: Request,
                    from_: str | None = Query(None, alias="from"),
                    to: str | None = None,
                    unmask: int = 0,
-                   reason: str | None = Query(None),
                    user: dict = Depends(require_user)):
-    full = _check_unmask(user, unmask, reason)
+    full = _full_unmask(user, unmask)
     async with db.pool.acquire() as c:
         bmin, bmax = await _bounds(c)
         d_from = _parse_day(from_, "from") or bmin
@@ -219,17 +261,10 @@ async def snapshot(request: Request,
                 "FROM employees e LEFT JOIN users u ON u.employee_id = e.id "
                 "ORDER BY e.full_name")
 
-        if full and calls:
-            await db.audit(c, user["id"], "mask_off", "calls", None,
-                           f"Просмотр полных номеров: {len(calls)} записей за "
-                           f"{d_from.isoformat()}–{d_to.isoformat()}; "
-                           f"причина: {(reason or '').strip()}",
-                           request.client.host, request.headers.get("user-agent"))
-
     return {
         "bounds": {"min": bmin.isoformat(), "max": bmax.isoformat()},
         "from": d_from.isoformat(), "to": d_to.isoformat(), "tz": TZKEY,
-        "truncated": truncated, "unmasked": full,
+        "truncated": truncated, "unmasked": full, "unmask_left": _unmask_left(user),
         "calls": [{
             "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
             "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
@@ -278,10 +313,10 @@ async def calls_list(request: Request,
                      limit: int = 25,
                      offset: int = 0,
                      exclude: int = 0,
+                     phone: str | None = Query(None),
                      unmask: int = 0,
-                     reason: str | None = Query(None),
                      user: dict = Depends(require_user)):
-    full = _check_unmask(user, unmask, reason)
+    full = _full_unmask(user, unmask)
     # Оператор видит только свои записи (фильтр по op_emp ниже),
     # admin/manager — весь реестр.
 
@@ -298,7 +333,15 @@ async def calls_list(request: Request,
 
         conds, args = [], []
         d_day = _parse_day(day, "day")
-        if report is not None:
+        digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+        if digits:
+            # Поиск по точному совпадению цифр номера по всей базе, период не применяется.
+            if user["role"] == "operator":
+                raise HTTPException(403, "Поиск по номеру доступен руководителю и администратору")
+            args.append(digits)
+            pat = "\\D"
+            conds.append(f"regexp_replace(c.phone, '{pat}', '', 'g') = ${len(args)}")
+        elif report is not None:
             args.append(report)
             conds.append(f"c.report_id = ${len(args)}")
         elif d_day is not None:
@@ -349,14 +392,9 @@ async def calls_list(request: Request,
             f"FROM calls c {join} WHERE {where} "
             f"ORDER BY {order} {direction}, c.id DESC LIMIT ${lim_i} OFFSET ${off_i}", *args)
 
-        if full and rows:
-            await db.audit(c, user["id"], "mask_off", "calls", None,
-                           f"Реестр: просмотр полных номеров, {len(rows)} из {total}; "
-                           f"причина: {(reason or '').strip()}",
-                           request.client.host, request.headers.get("user-agent"))
-
     return {
         "total": total, "limit": limit, "offset": offset, "unmasked": full,
+        "unmask_left": _unmask_left(user),
         "items": [{
             "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
             "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
