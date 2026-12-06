@@ -110,8 +110,9 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **users** — `login` UNIQUE, `password_hash` (Argon2id), `role` (admin|manager|operator), `active`, `employee_id → employees`.
 - **sessions** — `token_hash` UNIQUE (в БД только SHA-256 токена), `expires_at`, `remember`, `revoked_at`.
 - **reports** — `type`, `filename`, `file_hash` UNIQUE (sha256, дедупликация), `period_from/to`, `row_count`, `uploaded_by`.
-- **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual).
-- **hourly_stats / ops_daily / status_log** — агрегатные отчёты, привязаны к `report_id`.
+- **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual). UNIQUE-индекс `ux_calls_event_emp_src` (`event_ts, employee_id, source`): дедупликация событий — один оператор не может принять два разных звонка в одну секунду, телефон в ключ не входит.
+- **hourly_stats / ops_daily / status_log** — агрегатные отчёты, привязаны к `report_id`. Тоже защищены от дублей: `ux_hourly_day_interval` (day+interval), `ux_ops_emp_day` (оператор+день), `ux_status_emp_ts` (время+оператор).
+  **Дедупликация при импорте:** строки идут через временную таблицу и `INSERT … ON CONFLICT DO NOTHING` — пересекающиеся выгрузки (тот же период в другом файле, когда sha256 уже не спасает) и повторы внутри файла пропускаются; число пропущенных дублей возвращается в поле `duplicates` ответа импорта и пишется в журнал импорта. Ручные записи при создании/изменении тоже проверяются (409 при дубликате).
 - **audit_log** — append-only (UPDATE/DELETE запрещены триггером `forbid_audit_mutation`). FK на `actor_id` убран в schema_v3.
  _actions_: `login_*`, `logout`, `session_expired`, `user_*`, `access_*`, `pass_*`, `mask_on/off`, `report_import/delete`, `call_create/update/delete/bulk_delete`.
 - **episodes** — материализованные эпизоды: `rule`, `severity`, `employee_id`, `day`, `start/end_ts`, счётчики,
@@ -132,7 +133,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **users** (admin): `GET|POST /users`, `PATCH|DELETE /users/{id}`, `POST /users/{id}/password`, `GET /audit?limit=&offset=`.
 - **employees** (admin|manager): `POST /employees/sync` (`{names:[...]}`), `GET /employees/`, `PATCH /employees/{id}?excluded=true|false`.
 - **reports** (admin|manager): `POST /reports/import` (multipart `file`, опц. `day` для hourly/ops)
-  → `{job_id, report, total_rows, skipped, errors, warnings, employees, episodes}`;
+  → `{job_id, report, total_rows, skipped, duplicates, errors, warnings, employees, episodes}`;
   `GET /reports`; `DELETE /reports/{id}`; `GET /data/summary`; `GET /import-jobs`.
   **После импорта и удаления отчёта сервер сам пересчитывает эпизоды за его период.**
 - **data**: `GET /data/bounds` → `{min,max,tz}`;
@@ -214,7 +215,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - Вход/выход, сессии, антибрутфорс, смена пароля. ✅
 - Управление учётками, журнал доступа (append-only). ✅
 - Привязка учётки к сотруднику по ФИО (ё→е, регистр, пробелы); «Выдать доступ» в «Сотрудниках». ✅
-- Импорт CSV на сервер (дедупликация по sha256, транзакция, отчёт об ошибках). ✅
+- Импорт CSV на сервер (дедупликация по sha256 файла + дедупликация событий по дате/времени и оператору, транзакция, отчёт об ошибках). ✅
 - Реестр читает данные с сервера. ✅
 - Маскирование на сервере + аудит `mask_off`. ✅
 - B1: детектор на сервере (настройки, пересчёт, список эпизодов). ✅
@@ -350,7 +351,7 @@ s = s.replace("+\"\"+'\"", "+'\"")
 - Имена полей сервера и фронта различаются — см. §5.1. Без маппинга слайдеры молча не сохраняются,
   а `epDesc()` падает без `extra`.
 - `drawer.on(...)` не существует — все действия через делегирование `ACT` в `io.js`.
-- Service в compose — `app`, не `oktell-pulse`.
+- Service в compose — `app`, не oktell-pulse.
 - `.env` в git не коммитить.
 - Схема БД — Alembic (`backend/migrations`); контейнер применяет `alembic upgrade head` до старта приложения.
 - Не объявляйте одну и ту же переменную через `let`/`const` в разных файлах — получите
