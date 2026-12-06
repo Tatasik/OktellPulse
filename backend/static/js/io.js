@@ -147,7 +147,7 @@ openDrawer('Предпросмотр · '+esc(file.name),body,foot,true);
 const csvSafe=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;if(/[";\n\r]/.test(s))s='"'+s.replace(/"/g,'""')+'"';return s;};
 const csvCalls=arr=>['Дата;Время;Сотрудник;Проект;Задача;Результат;Реакция (сек);Номер'].concat(arr.map(c=>[dFull(c.t),tTime(c.t),c.emp,c.proj,c.task,c.res,c.rea,phoneView(c.phone)].map(csvSafe).join(';'))).join('\n');
 const csvEps=eps=>['Серьёзность;Сотрудник;Дата;Начало;Конец;Правило;Событий;Пропусков;Удалений;Ср.реакция (с);Проекты'].concat(eps.map(e=>[SEV[e.sev].n,e.emp,dFull(e.start),tHM(e.start),tHM(e.end),RULES[e.rule].n,e.count,e.skip,e.del,e.avg.toFixed(1).replace('.',','),e.projs.join(', ')].map(csvSafe).join(';'))).join('\n');
-async function srvExportCalls(ids){
+async function srvExportCalls(ids,name){
 if(!isStaff()){toast('Экспорт доступен руководителю и администратору','warn');return;}
 const f=S.ui.reg;
 const p=new URLSearchParams();
@@ -160,7 +160,21 @@ if(f.report)p.set('report',String(f.report));
 if(f.day)p.set('day',f.day);else{p.set('from',S.ui.from);p.set('to',S.ui.to);}
 if(ids&&ids.length)p.set('ids',ids.join(','));
 p.set('sort',f.sort||'t');p.set('dir',f.dir>0?'1':'-1');
-window.location.href='/api/v1/export/calls?'+p.toString();
+try{
+const res=await fetch('/api/v1/export/calls?'+p.toString(),{credentials:'include',cache:'no-store',headers:{'x-requested-with':'XMLHttpRequest'}});
+if(!res.ok){
+if(res.status===401){doLogout('expired');return;}
+let msg='Ошибка '+res.status;
+try{const j=await res.json();if(j&&typeof j.detail==='string')msg=j.detail;}catch(e){}
+toast(msg,res.status===429?'warn':'bad');snd('warn');return;
+}
+let txt=await res.text();
+if(txt.charCodeAt(0)===0xFEFF)txt=txt.slice(1);
+const cd=res.headers.get('content-disposition')||'';
+const m=cd.match(/filename="?([^";]+)"?/);
+download(name||(m?m[1]:(ids&&ids.length?'oktell_selected.csv':'oktell_events.csv')),txt);
+snd('ok');toast('CSV выгружен'+(showFull()?' · номера открыты':' · номера замаскированы'),'ok');
+}catch(e){toast('Экспорт не удался: '+(e.message||'сервер недоступен'),'bad');snd('warn');}
 }
 /* ---------- поиск звонков по точному номеру по всей базе (8.4b) ---------- */
 const isPhoneQuery=q=>String(q||'').replace(/\D/g,'').length>=6;
@@ -198,10 +212,10 @@ const ACT={
 'ep-export': el => {
     const e = epById(el.getAttribute('data-id'));
     if (!e) return;
-    // Используем серверные события, если они есть, иначе фоллбэк на клиентские
-    const evs = e.serverEvents || e.ids.map(id => S.calls.find(c => c.id === id)).filter(Boolean);
-    download('episode_' + e.emp.split(' ')[0] + '_' + e.day + '.csv', csvCalls(evs));
-    toast('CSV эпизода выгружен' + (showFull() ? ' · номера открыты' : ' · номера замаскированы'), 'ok');
+    const evs = e.serverEvents || [];
+    const ids = evs.length ? evs.map(c => c.id) : (e.ids || []);
+    if (!ids.length) { toast('Нет событий эпизода для выгрузки', 'warn'); return; }
+    srvExportCalls(ids, 'episode_' + e.emp.split(' ')[0] + '_' + e.day + '.csv');
 },
 'ep-registry':el=>{const e=epById(el.getAttribute('data-id'));if(!e)return;if(!isStaff()){toast('Реестр доступен руководителю и администратору','warn');return;}S.ui.reg={q:'',emp:e.emp,proj:'',res:[RES.P,RES.D],report:null,day:e.day,sort:'t',dir:1,page:1,per:25,sel:[]};closeDrawer();go('registry');},
 'copy-period':()=>copyText(periodSummary()),
