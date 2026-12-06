@@ -244,6 +244,21 @@ handleFiles = function (files) {
 const _afterRender = afterRender;
 afterRender = function () {
   _afterRender();
+  // Кнопка «Пересчитать» на странице «Детектор»: эпизоды строятся сервером
+  // только при импорте/удалении отчёта, правке записей и смене порогов.
+  // Если episodes опустели иначе (например, миграция 0002 очистила их при
+  // чистке дублей) — пересчёт запускается вручную, без правки порогов.
+  if (S.ui.route === 'detector') {
+    const rb = $('#main .row-btns');
+    if (rb && !rb.querySelector('[data-action="det-recompute"]')) {
+      const rc = document.createElement('button');
+      rc.className = 'btn';
+      rc.setAttribute('data-action', 'det-recompute');
+      rc.setAttribute('data-tt', 'Пересчёт детектора|Заново построить эпизоды по всем данным базы — например, после импорта, чистки дублей или правки записей');
+      rc.innerHTML = ico('refresh', 15) + 'Пересчитать';
+      rb.insertBefore(rc, rb.firstChild);
+    }
+  }
   const tools = $('#topbar .tb-tools');
   if (tools && !tools.querySelector('[data-action="data-refresh"]')) {
     const b = document.createElement('button');
@@ -253,6 +268,27 @@ afterRender = function () {
     b.innerHTML = ico('refresh', 18);
     tools.insertBefore(b, tools.firstChild);
   }
+};
+
+/* ---------- шапка (8.5): не даём topbar разъезжаться на 2 строки ----------
+   При активном окне раскрытия в заголовке появлялась плашка «номера открыты»
+   (+~120px) рядом с красной кнопкой «Номера · ММ:СС» в инструментах — на
+   страницах с длинным заголовком («Детектор аномалий», «Персонал и доступ»)
+   шапка переносилась на 2 строки. Плашка скрыта (дублирует кнопку), её
+   подсказка перенесена на кнопку, перенос строк внутри заголовка запрещён. */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.open-eyes{display:none}.tb-title{flex-wrap:nowrap}.tb-title h1{white-space:nowrap}';
+  document.head.appendChild(st);
+})();
+const _renderShell = renderShell;
+renderShell = function () {
+  _renderShell();
+  const badge = document.querySelector('#topbar .open-eyes');
+  if (badge) badge.remove();
+  const stop = document.querySelector('#topbar [data-action="unmask-stop"]');
+  if (stop) stop.setAttribute('data-tt',
+    'Маска номеров|Номера открыты: полные номера видны вам и попадают в экспорт. Клик — скрыть раньше срока');
 };
 
 /* ---------- импорт на сервер ---------- */
@@ -417,6 +453,30 @@ CH['user-excl'] = async function (el) {
 
 /* ---------- обновление данных ---------- */
 ACT['data-refresh'] = function () { snd('click'); loadServerData(true).then(() => toast('Данные перечитаны с сервера', 'ok')); };
+
+/* ---------- пересчёт детектора (8.5): кнопка на странице «Детектор» ----------
+   Эпизоды строятся только при импорте/удалении отчёта, правке записей
+   и смене порогов. Если episodes опустели иначе (например, миграция 0002
+   очистила их при чистке дублей) — пересчитываем по всем границам базы. */
+ACT['det-recompute'] = async function () {
+  const btn = $('#main [data-action="det-recompute"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin light"></span>Пересчёт…'; }
+  try {
+    const r = await apiFetch('/api/v1/detector/recompute', { method: 'POST', body: '{}' });
+    srvInvalidateEpisodes(); EP_KEY = null; EP_SIG = '';
+    snd('ok');
+    const n = (r && r.episodes) || 0;
+    toast('Детектор пересчитан: эпизодов — ' + n + ' (' + ((r && r.from) || '—') + ' — ' + ((r && r.to) || '—') + ')', n ? 'warn' : 'ok');
+    if (S.ui.route === 'detector') await loadDetectorData();
+    else if (SESS) render();
+  } catch (e) {
+    if (e.status === 401) { doLogout('expired'); return; }
+    if (e.status === 403) toast('Пересчёт доступен руководителю и администратору', 'warn');
+    else toast(e.message || 'Пересчёт не удался', 'bad');
+    snd('warn');
+  }
+  if (btn) { btn.disabled = false; btn.innerHTML = ico('refresh', 15) + 'Пересчитать'; }
+};
 
 /* ---------- старт ---------- */
 if (S) save();
