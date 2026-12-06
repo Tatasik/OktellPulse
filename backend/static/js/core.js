@@ -9,6 +9,7 @@ const fmtInt=n=>new Intl.NumberFormat('ru-RU').format(Math.round(n));
 const pct=(a,b)=>b>0?(a/b*100):0;
 const fmtPct=v=>v.toFixed(1).replace('.',',')+'%';
 const fmtSec=s=>{s=Math.round(s);if(s<60)return s+' с';const m=Math.floor(s/60);return m+' мин '+pad(s%60)+' с';};
+const fmtMMSS=s=>{s=Math.max(0,Math.round(s));return pad(Math.floor(s/60))+':'+pad(s%60);};
 const fmtMin=m=>{if(m<1)return 'меньше минуты';const h=Math.floor(m/60),mm=Math.round(m%60);return (h>0?h+' ч ':'')+mm+' мин';};
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const dShort=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1);};
@@ -20,7 +21,7 @@ const A=(n,extra)=>' data-action="'+n+'"'+(extra?' '+extra:'');
 const TT=s=>' data-tt="'+ea(s)+'"';
 const initials=n=>String(n||'').split(/\s+/).map(w=>w[0]||'').slice(0,2).join('').toUpperCase();
 const debounce=(fn,ms)=>{let t;return function(){clearTimeout(t);const a=arguments;t=setTimeout(()=>fn.apply(null,a),ms);};};
-const download=(name,text,mime)=>{const b=new Blob(['\ufeff'+text],{type:(mime||'text/csv')+';charset=utf-8'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),800);};
+const download=(name,text,mime)=>{const b=new Blob(['\ufeff'+text],{type:(mime||'text/csv')+';charset=utf-8'});const u=URL.createObjectURL(b);a:document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),800);};
 /* копирование в буфер: secure context -> navigator.clipboard, иначе fallback
    execCommand (работает и на http). silent=true — тосты выводит вызывающий. */
 const copyText=async(s,silent)=>{if(!s)return false;let ok=false;
