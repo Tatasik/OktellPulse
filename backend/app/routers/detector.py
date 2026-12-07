@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from .. import db
 from .. import detector as det
 from ..deps import require_roles, require_user
-from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone, _full_unmask
+from .data import BOUNDS_SQL, TZ_NAME, _operator_emp, mask_phone, _full_unmask, _dec
 
 router = APIRouter(prefix="/api/v1/detector", tags=["detector"])
 
@@ -172,7 +172,7 @@ async def get_episode(episode_id: int, request: Request, unmask: int = 0,
             raise HTTPException(403, "Недостаточно прав")
         full = _full_unmask(user, unmask)
         rows = await c.fetch(
-            "SELECT id, event_ts, phone, project, task, result, reaction_sec, source "
+            "SELECT id, event_ts, phone_enc, project, task, result, reaction_sec, source "
             "FROM calls WHERE id = ANY($1::bigint[]) ORDER BY event_ts",
             ep["call_ids"] or [])
         if full:
@@ -188,7 +188,8 @@ async def get_episode(episode_id: int, request: Request, unmask: int = 0,
     events = []
     for r in rows:
         e = dict(r)
-        e["phone"] = e["phone"] if full else mask_phone(e["phone"])
+        raw = _dec(e.pop("phone_enc"))
+        e["phone"] = raw if full else mask_phone(raw)
         events.append(e)
     d["events"] = events
     d["masked"] = not full

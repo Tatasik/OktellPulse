@@ -103,11 +103,15 @@ def decrypt(enc: str) -> str:
         ct = base64.b64decode(parts[2])
     except Exception as e:
         raise PhoneCryptoError(f"phone_enc: некорректный base64: {e}") from e
+    if not (8 <= len(nonce) <= 128):
+        raise PhoneCryptoError("phone_enc: неверная длина nonce")
     last: Exception | None = None
     for key in keys():
         try:
             return AESGCM(key).decrypt(nonce, ct, AAD).decode("utf-8")
-        except InvalidTag as e:
+        except (InvalidTag, ValueError, OSError) as e:
+            # InvalidTag — не тот ключ; ValueError/OSError — повреждённый
+            # шифротекст (короткий ct и т.п.): трактуем одинаково.
             last = e
     raise PhoneCryptoError(
         "phone_enc: не расшифровано ни одним ключом PHONE_ENC_KEY "
