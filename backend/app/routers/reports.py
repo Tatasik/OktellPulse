@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 from .. import config, db
 from .. import detector as det
+from .. import phone_crypto as pc
 from ..csv_import import ParseError, parse_report
 from ..deps import require_roles
 
@@ -40,29 +41,38 @@ async def _insert_rows(c, rid, parsed, emp_ids):
     INSERT ... ON CONFLICT DO NOTHING по уникальным индексам
     (миграции 0002/0003; ключ calls — дата/время + оператор, без источника).
 
+    С 8.7 номер шифруется при записи: phone_enc (AES-256-GCM) + phone_hash
+    (HMAC цифр для точного поиска) + phone_last4 (общий поиск q).
+
     Дубли пропускаются молча: событие уже есть в базе (пересекающиеся выгрузки)
     или повторено внутри самого файла. Возвращает число пропущенных дублей.
     """
     if not parsed.rows:
         return 0
     if parsed.type in ("out", "missed"):
-        recs = [(rid, r["event_ts"], r["phone"], emp_ids.get(r["employee"]),
-                 r["project"], r["task"], r["result"], r["reaction_sec"], parsed.type)
-                for r in parsed.rows]
+        recs = []
+        for r in parsed.rows:
+            phone = r["phone"] or ""
+            digits = pc.digits_only(phone)
+            recs.append((rid, r["event_ts"], pc.encrypt(phone), pc.hash_digits(digits),
+                         pc.last4_digits(digits), emp_ids.get(r["employee"]),
+                         r["project"], r["task"], r["result"], r["reaction_sec"],
+                         parsed.type))
         await c.execute(
             "CREATE TEMP TABLE imp_calls(report_id bigint, event_ts timestamptz, "
-            "phone text, employee_id bigint, project text, task text, result text, "
-            "reaction_sec integer, source text) ON COMMIT DROP")
+            "phone_enc text, phone_hash bytea, phone_last4 text, employee_id bigint, "
+            "project text, task text, result text, reaction_sec integer, source text) "
+            "ON COMMIT DROP")
         await c.copy_records_to_table(
             "imp_calls", records=recs,
-            columns=["report_id", "event_ts", "phone", "employee_id",
-                     "project", "task", "result", "reaction_sec", "source"])
+            columns=["report_id", "event_ts", "phone_enc", "phone_hash", "phone_last4",
+                     "employee_id", "project", "task", "result", "reaction_sec", "source"])
         ins = await c.fetchval(
             "WITH ins AS ("
-            "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
-            "                  result, reaction_sec, source) "
-            "SELECT report_id, event_ts, phone, employee_id, project, task, result, "
-            "       reaction_sec, source FROM imp_calls "
+            "INSERT INTO calls(report_id, event_ts, phone_enc, phone_hash, phone_last4, "
+            "                  employee_id, project, task, result, reaction_sec, source) "
+            "SELECT report_id, event_ts, phone_enc, phone_hash, phone_last4, employee_id, "
+            "       project, task, result, reaction_sec, source FROM imp_calls "
             "ON CONFLICT (event_ts, employee_id) DO NOTHING RETURNING 1) "
             "SELECT count(*) FROM ins")
         return len(recs) - int(ins or 0)

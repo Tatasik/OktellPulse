@@ -7,6 +7,8 @@
 Время отдаётся в TZ проекта без offset (naive ISO): отчёты Oktell содержат
 локальное время КЦ, и все клиенты должны видеть одинаковые часы и дни.
 Номера маскируются на сервере; полный номер — только admin/manager + аудит.
+С 8.7 номера в БД зашифрованы (phone_enc): расшифровка — здесь, перед
+маскированием; поиск по номеру — по phone_hash, общий q — по phone_last4.
 """
 from datetime import date, datetime, time
 import time as systime
@@ -17,6 +19,7 @@ from pydantic import BaseModel
 
 from .. import db
 from .. import detector as det
+from .. import phone_crypto as pc
 from ..csv_import import TZ
 from ..deps import require_roles, require_user
 
@@ -50,6 +53,28 @@ def _mask(phone: str) -> str:
 
 def _phone(raw: str, full: bool) -> str:
     return (raw or "—") if full else _mask(raw)
+
+
+def _dec(enc: str | None) -> str:
+    """Расшифровка номера из БД (8.7). Сбой ключа → пустая строка (маска «—»)."""
+    return pc.decrypt_safe(enc or "")
+
+
+def _q_condition(conds: list, args: list, qs: str) -> None:
+    """Общий поиск q (8.7). Цифровой запрос (только цифры/разделители, ≥4 цифр) —
+    по phone_last4, т.е. по последним 4 цифрам номера; поиск по середине номера
+    невозможен — полный номер в БД зашифрован. Иначе ILIKE по ФИО/проекту/
+    задаче/результату. Точный поиск по полному номеру — параметр phone."""
+    qd = pc.digits_only(qs)
+    if qd and set(qs) <= set("0123456789 +()-"):
+        if len(qd) >= 4:
+            args.append(pc.last4_digits(qd))
+            conds.append(f"c.phone_last4 = ${len(args)}")
+    else:
+        args.append("%" + qs + "%")
+        i = len(args)
+        conds.append(f"(e.full_name ILIKE ${i} OR c.project ILIKE ${i} "
+                     f"OR c.task ILIKE ${i} OR c.result ILIKE ${i})")
 
 
 async def _bounds(c):
@@ -208,7 +233,7 @@ async def snapshot(request: Request,
             cond += f" AND c.employee_id = ${len(args)}"
         args.append(MAX_SNAPSHOT + 1)
         calls = await c.fetch(
-            "SELECT c.id, c.report_id, c.event_ts, c.phone, e.full_name AS emp, "
+            "SELECT c.id, c.report_id, c.event_ts, c.phone_enc, e.full_name AS emp, "
             "       c.project, c.task, c.result, c.reaction_sec, c.source "
             "FROM calls c LEFT JOIN employees e ON e.id = c.employee_id "
             f"WHERE {cond} ORDER BY c.event_ts, c.id LIMIT ${len(args)}", *args)
@@ -268,7 +293,7 @@ async def snapshot(request: Request,
         "truncated": truncated, "unmasked": full, "unmask_left": _unmask_left(user),
         "calls": [{
             "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
-            "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
+            "phone": _phone(_dec(r["phone_enc"]), full), "emp": r["emp"] or "—",
             "proj": r["project"] or "—", "task": r["task"] or "—",
             "res": r["result"], "rea": r["reaction_sec"] or 0, "src": r["source"],
         } for r in calls],
@@ -336,12 +361,12 @@ async def calls_list(request: Request,
         d_day = _parse_day(day, "day")
         digits = "".join(ch for ch in (phone or "") if ch.isdigit())
         if digits:
-            # Поиск по точному совпадению цифр номера по всей базе, период не применяется.
+            # Точный поиск по номеру — по phone_hash от одних цифр (8.7),
+            # по всей базе, период не применяется.
             if user["role"] == "operator":
                 raise HTTPException(403, "Поиск по номеру доступен руководителю и администратору")
-            args.append(digits)
-            pat = "\\D"
-            conds.append(f"regexp_replace(c.phone, '{pat}', '', 'g') = ${len(args)}")
+            args.append(pc.hash_digits(digits))
+            conds.append(f"c.phone_hash = ${len(args)}")
         elif report is not None:
             args.append(report)
             conds.append(f"c.report_id = ${len(args)}")
@@ -374,10 +399,7 @@ async def calls_list(request: Request,
         if exclude:
             conds.append("NOT coalesce(e.excluded, false)")
         if q and q.strip():
-            args.append("%" + q.strip() + "%")
-            i = len(args)
-            conds.append(f"(e.full_name ILIKE ${i} OR c.project ILIKE ${i} "
-                         f"OR c.task ILIKE ${i} OR c.result ILIKE ${i} OR c.phone ILIKE ${i})")
+            _q_condition(conds, args, q.strip())
 
         where = " AND ".join(conds) if conds else "TRUE"
         join = "LEFT JOIN employees e ON e.id = c.employee_id"
@@ -388,7 +410,7 @@ async def calls_list(request: Request,
         args.append(offset)
         off_i = len(args)
         rows = await c.fetch(
-            "SELECT c.id, c.report_id, c.event_ts, c.phone, e.full_name AS emp, "
+            "SELECT c.id, c.report_id, c.event_ts, c.phone_enc, e.full_name AS emp, "
             "       c.project, c.task, c.result, c.reaction_sec, c.source "
             f"FROM calls c {join} WHERE {where} "
             f"ORDER BY {order} {direction}, c.id DESC LIMIT ${lim_i} OFFSET ${off_i}", *args)
@@ -398,7 +420,7 @@ async def calls_list(request: Request,
         "unmask_left": _unmask_left(user),
         "items": [{
             "id": r["id"], "rid": r["report_id"], "t": _naive(r["event_ts"]),
-            "phone": _phone(r["phone"], full), "emp": r["emp"] or "—",
+            "phone": _phone(_dec(r["phone_enc"]), full), "emp": r["emp"] or "—",
             "proj": r["project"] or "—", "task": r["task"] or "—",
             "res": r["result"], "rea": r["reaction_sec"] or 0, "src": r["source"],
         } for r in rows],
@@ -468,10 +490,11 @@ async def call_create(body: CallIn, request: Request,
         emp_id = await _resolve_employee_id(c, body.employee)
         try:
             cid = await c.fetchval(
-                "INSERT INTO calls(report_id, event_ts, phone, employee_id, project, task, "
-                "                result, reaction_sec, source) "
-                "VALUES(NULL, $1, $2, $3, $4, $5, $6, $7, 'manual') RETURNING id",
-                ts, phone, emp_id, body.project, body.task, body.result, body.reaction_sec)
+                "INSERT INTO calls(report_id, event_ts, phone_enc, phone_hash, phone_last4, "
+                "                employee_id, project, task, result, reaction_sec, source) "
+                "VALUES(NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9, 'manual') RETURNING id",
+                ts, pc.encrypt(phone), pc.hash_digits(phone), pc.last4_digits(phone),
+                emp_id, body.project, body.task, body.result, body.reaction_sec)
         except UniqueViolationError:
             raise HTTPException(
                 409, "Дубликат: у этого оператора уже есть событие в эту секунду "

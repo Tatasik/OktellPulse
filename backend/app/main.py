@@ -10,10 +10,14 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
+from . import phone_crypto
 from .routers import auth, users, employees, reports, data, detector, export
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Fail-closed (8.7): без валидного PHONE_ENC_KEY приложение не стартует —
+    # номера не должны тихо писаться открытым текстом.
+    phone_crypto.ensure_ready()
     await db.init()
     yield
     await db.close()

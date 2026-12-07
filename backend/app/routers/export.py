@@ -3,6 +3,7 @@
 Полные номера в экспорте — только admin/manager и только пока активно окно
 раскрытия (грант на сервере, data.py); каждый экспорт пишется в append-only
 audit_log. Экспорт с полными номерами ограничен по частоте (на пользователя).
+С 8.7 номера читаются из phone_enc и расшифровываются перед маскированием.
 """
 import csv
 import io
@@ -13,7 +14,8 @@ from fastapi.responses import Response
 
 from .. import db
 from ..deps import require_roles
-from .data import SORT_MAP, _bounds, _naive, _parse_day, _phone, _range, _full_unmask
+from .data import (SORT_MAP, _bounds, _dec, _full_unmask, _naive, _parse_day,
+                   _phone, _q_condition, _range)
 
 router = APIRouter(prefix="/api/v1", tags=["export"])
 
@@ -94,16 +96,12 @@ async def export_calls(request: Request,
             args.append([x for x in res.split(",") if x])
             conds.append("c.result = ANY($" + str(len(args)) + "::text[])")
         if q and q.strip():
-            args.append("%" + q.strip() + "%")
-            i = len(args)
-            conds.append("(e.full_name ILIKE $" + str(i) + " OR c.project ILIKE $" + str(i)
-                         + " OR c.task ILIKE $" + str(i) + " OR c.result ILIKE $" + str(i)
-                         + " OR c.phone ILIKE $" + str(i) + ")")
+            _q_condition(conds, args, q.strip())
 
         where = " AND ".join(conds) if conds else "TRUE"
         join = "LEFT JOIN employees e ON e.id = c.employee_id"
         rows = await c.fetch(
-            "SELECT c.id, c.event_ts, c.phone, e.full_name AS emp, "
+            "SELECT c.id, c.event_ts, c.phone_enc, e.full_name AS emp, "
             "       c.project, c.task, c.result, c.reaction_sec "
             "FROM calls c " + join + " WHERE " + where +
             " ORDER BY " + order + " " + direction + ", c.id DESC LIMIT 100000", *args)
@@ -128,9 +126,8 @@ async def export_calls(request: Request,
         iso = _naive(r["event_ts"])
         w.writerow([iso[:10], iso[11:], r["emp"] or "—", r["project"] or "—",
                     r["task"] or "—", r["result"], r["reaction_sec"] or 0,
-                    _phone(r["phone"], full)])
+                    _phone(_dec(r["phone_enc"]), full)])
     filename = "oktell_selected.csv" if ids else "oktell_events.csv"
     body = "\ufeff" + buf.getvalue()
     return Response(content=body, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=\"" + filename + "\""})
-
