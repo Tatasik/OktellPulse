@@ -6,7 +6,7 @@
 Репозиторий: https://github.com/Tatasik/OktellPulse
 Сервер: `/opt/OktellPulse/OktellPulse`, Docker-контейнер `oktell-pulse`
 (service в compose — `app`), порт `8090`.
-Контрольная точка: коммит `07b083a`, тег `working-stage3-complete` (см. §12).
+Контрольная точка: коммит `bf8040f` (см. §12).
 
 ## 0. Статус одной строкой
 
@@ -18,6 +18,7 @@
 | 4 | Маскирование номеров на сервере + окно раскрытия 5 мин + аудит `mask_off` | ✅ Полностью готово (8.4b) |
 | 5 (B1) | Детектор аномалий на сервере (правила, пересчёт, эпизоды в БД) | ✅ Готово |
 | 5 (B2) | Фронтенд-детектор на серверных API (пороги, список, разбор эпизода) | ✅ Полностью готово |
+| 8.5 | Дедупликация событий импорта: ключ дата/время + оператор (0002/0003) | ✅ Готово |
 | 6 | Эксплуатация (тесты/CI/CD/backup/мониторинг) | ⬜ Не начинали |
 
 **Все функциональные этапы 2–5 закрыты.** Осталось только эксплуатационное (этап 6): тесты, CI/CD, backup/restore, мониторинг.
@@ -57,7 +58,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 │   │   ├── deps.py            # get_current_user (cookie→sha256→sessions), require_user, require_roles
 │   │   ├── csv_import.py      # парсер 5 типов отчётов (кавычки/переносы, UTF-8/CP1251, ошибки по строкам)
 │   │   ├── detector.py        # правила burst/rapid/chain/purge, load_settings, detect_groups, recompute
-│   │   ├── alembic.ini + migrations/  # схема через Alembic: 0001_initial (= бывшие schema.sql+v2-v5), 0002 (дедупликация)
+│   │   ├── alembic.ini + migrations/  # схема через Alembic: 0001_initial (= бывшие schema.sql+v2-v5), 0002/0003 (дедупликация)
 │   │   └── routers/
 │   │       ├── auth.py        # login/logout/me/password, антибрутфорс 5/30с
 │   │       ├── users.py       # CRUD пользователей (только admin), сброс пароля, /audit
@@ -78,7 +79,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 ├── .env / .env.example
 ├── docs/ (DEPLOY.md, schema.sql)
 ├── PROD_AUDIT.md              # исходный аудит прототипа + план этапов
-├── README.md                  # ⚠️ УСТАРЕЛ (описывает старый демо-контур) — заменить/дополнить
+├── README.md                  # актуален, обновлён вместе с 8.5/8.6 (bf8040f)
 └── ReadmeOkPulse.md           # ← этот файл
 ```
 
@@ -88,7 +89,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **users** — `login` UNIQUE, `password_hash` (Argon2id), `role` (admin|manager|operator), `active`, `employee_id → employees`.
 - **sessions** — `token_hash` UNIQUE (в БД только SHA-256 токена), `expires_at`, `remember`, `revoked_at`.
 - **reports** — `type`, `filename`, `file_hash` UNIQUE (sha256, дедупликация), `period_from/to`, `row_count`, `uploaded_by`.
-- **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual). UNIQUE-индекс `ux_calls_event_emp_src` (`event_ts, employee_id, source`): дедупликация событий.
+- **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual). UNIQUE-индекс `ux_calls_event_emp` (`event_ts, employee_id`): дедупликация событий. `source` в ключе НЕ участвует с 0003: Oktell пишет одно и то же событие и в выгрузку «исходящие», и в «пропущенные» — с source в ключе такие пары задваивались.
 - **hourly_stats / ops_daily / status_log** — агрегатные отчёты, привязаны к `report_id`. Тоже защищены от дублей.
 - **audit_log** — append-only (UPDATE/DELETE запрещены триггером `forbid_audit_mutation`). FK на `actor_id` убран в schema_v3.
 - **episodes** — материализованные эпизоды детектора: `rule`, `severity`, `employee_id`, `day`, `start/end_ts`, счётчики, `projects text[]`, `call_ids bigint[]`, `extra jsonb`. UNIQUE(`rule`,`employee_id`,`day`).
@@ -169,6 +170,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - sync: manager/admin при создании автоматически `excluded=true` (флаг один раз, ручное переопределение сохраняется). ✅
 - Perf: один рендер при старте, content-visibility оффскрин-карточек, запоминание пути снапшота. ✅ (2769b2e)
 - Шрифты самохостятся; jsdelivr убран из index.html и CSP. ✅ (07b083a)
+- Дедупликация событий: ключ (дата/время + оператор) без source; cross-source дубли вычищены миграцией 0003, дублей в базе 0 (проверено на сервере 07.12). ✅ (bf8040f)
 
 ### 7.1. Смоук-тест по ролям — ПРОВЕСТИ
 
@@ -196,7 +198,6 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 
 ### 8.3. Мелочи
 
-- Корневой `README.md` устарел — заменить на этот документ или обновить.
 - `saved_views` и `import_jobs` существуют в БД, но UI подключён не полностью.
 
 ### 8.4. Отложено
@@ -276,6 +277,7 @@ s = s.replace("+\"\"+'\"", "+'\"")
 - Схема БД — Alembic (`backend/migrations`); контейнер применяет `alembic upgrade head` до старта приложения.
 - Не объявляйте одну и ту же переменную через `let`/`const` в разных файлах — получите `Cannot access 'X' before initialization`.
 - После правок статики — **Ctrl+F5** в браузере, иначе проверите старый кешированный JS.
+- Дедупликация: ключ события — дата/время + оператор, БЕЗ source. Oktell пишет одно и то же физическое событие и в выгрузку «исходящие», и в «пропущенные» (у пар различается только «Реакция»: время реакции ≠ время ожидания в очереди) — с source в ключе (0002) такие пары задваивались в «Событиях эпизода». Исправлено миграцией 0003 (bf8040f). Не возвращайте source в ключ.
 - Шрифты локально: после коммита `07b083a` шрифты лежат в `backend/static/fonts/`, подключаются через `fonts.css`. Если кто-то вернёт CDN-ссылку в `index.html` — CSP заблокирует (в `main.py` убран `cdn.jsdelivr.net` из `style-src` и `font-src`).
 
 ### 10.4. Маска, буфер обмена и строки (8.4 → 8.4b, 2026-12-06)
@@ -303,11 +305,12 @@ s = s.replace("+\"\"+'\"", "+'\"")
 ## 12. Контрольная точка
 
 ```
-commit 07b083a (HEAD -> main, tag: working-stage3-complete)
-checkpoint: этапы 2–5 + 8.4b (окно раскрытия, серверный экспорт, дедупликация, Alembic),
+commit bf8040f (HEAD -> main)
+checkpoint: этапы 2–5 + 8.4b (окно раскрытия, серверный экспорт, Alembic),
+            8.5 — дедупликация событий (0002: индексы + чистка дублей; 0003: ключ без source),
             вечерние фиксы 06.12 (реестр/экспорт/эпизоды/форма/руководители), perf-пакет, шрифты локально
 
-Предыдущая точка: d42fa10 (tag working-stage3-b2).
+Тег (поставить вручную на сервере): git tag working-stage3-dedup bf8040f && git push origin working-stage3-dedup
+Предыдущая точка: 07b083a (tag working-stage3-complete), до неё d42fa10 (tag working-stage3-b2).
 Откаты: git checkout working-stage3-complete / git reset --hard working-stage3-complete
 ```
-
