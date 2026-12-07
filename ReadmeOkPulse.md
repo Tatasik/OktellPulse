@@ -6,7 +6,7 @@
 Репозиторий: https://github.com/Tatasik/OktellPulse
 Сервер: `/opt/OktellPulse/OktellPulse`, Docker-контейнер `oktell-pulse`
 (service в compose — `app`), порт `8090`.
-Контрольная точка: коммит `bf8040f` (см. §12).
+Контрольная точка: коммит `a2354a4` (см. §12).
 
 ## 0. Статус одной строкой
 
@@ -19,6 +19,7 @@
 | 5 (B1) | Детектор аномалий на сервере (правила, пересчёт, эпизоды в БД) | ✅ Готово |
 | 5 (B2) | Фронтенд-детектор на серверных API (пороги, список, разбор эпизода) | ✅ Полностью готово |
 | 8.5 | Дедупликация событий импорта: ключ дата/время + оператор (0002/0003) | ✅ Готово |
+| 8.7 | Шифрование номеров в БД: phone_enc (AES-256-GCM) + phone_hash + phone_last4 (0004) | ✅ Готово (a2354a4) |
 | 6 | Эксплуатация (тесты/CI/CD/backup/мониторинг) | ⬜ Не начинали |
 
 **Все функциональные этапы 2–5 закрыты.** Осталось только эксплуатационное (этап 6): тесты, CI/CD, backup/restore, мониторинг.
@@ -43,7 +44,7 @@ docker compose logs --tail=30 app          # ВАЖНО: service = app, не okt
 curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 ```
 
-`.env` (в git НЕ попадает): `PG_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `TZ=Europe/Moscow`.
+`.env` (в git НЕ попадает): `PG_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `TZ=Europe/Moscow`, `PHONE_ENC_KEY` (ключ шифрования номеров, 8.7 — генерация и деплой в §8.5).
 Первый админ создаётся при первом старте, если таблица `users` пуста: логин `admin`, пароль из `FIRST_ADMIN_PASSWORD`.
 
 ## 3. Структура файлов
@@ -58,13 +59,14 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 │   │   ├── deps.py            # get_current_user (cookie→sha256→sessions), require_user, require_roles
 │   │   ├── csv_import.py      # парсер 5 типов отчётов (кавычки/переносы, UTF-8/CP1251, ошибки по строкам)
 │   │   ├── detector.py        # правила burst/rapid/chain/purge, load_settings, detect_groups, recompute
-│   │   ├── alembic.ini + migrations/  # схема через Alembic: 0001_initial (= бывшие schema.sql+v2-v5), 0002/0003 (дедупликация)
+│   │   ├── phone_crypto.py    # шифрование номеров (8.7): AES-256-GCM, HMAC, phone_last4, ротация ключей, fail-closed
+│   │   ├── alembic.ini + migrations/  # схема через Alembic: 0001_initial (= бывшие schema.sql+v2-v5), 0002/0003 (дедупликация), 0004 (шифрование номеров)
 │   │   └── routers/
 │   │       ├── auth.py        # login/logout/me/password, антибрутфорс 5/30с
 │   │       ├── users.py       # CRUD пользователей (только admin), сброс пароля, /audit
 │   │       ├── employees.py   # sync (upsert по ФИО), список с привязкой учётки, PATCH excluded
 │   │       ├── reports.py     # импорт CSV (+recompute), список/удаление (+recompute), /data/summary, /import-jobs
-│   │       ├── data.py        # bounds, snapshot (/api/v1/data), CRUD /calls (+recompute), bulk-delete, RBAC оператора, окно раскрытия
+│   │       ├── data.py        # bounds, snapshot (/api/v1/data), CRUD /calls (+recompute), bulk-delete, RBAC оператора, окно раскрытия, расшифровка/поиск номеров (8.7)
 │   │       ├── detector.py    # settings GET/PUT, recompute, episodes, episodes/{id}
 │   │       └── export.py      # GET /export/calls — серверный CSV реестра (аудит export, rate limit 60/час)
 │   ├── static/
@@ -74,12 +76,12 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 │   │   ├── fonts/             # 6 woff2: Manrope/Unbounded/JetBrains Mono × latin+cyrillic
 │   │   └── js/  core.js → charts.js → auth.js → pages.js → admin.js → io.js → data.js
 │   ├── Dockerfile
-│   └── requirements.txt       # fastapi, uvicorn[standard], asyncpg, argon2-cffi, python-multipart
+│   └── requirements.txt       # fastapi, uvicorn[standard], asyncpg, argon2-cffi, python-multipart, cryptography
 ├── docker-compose.yml
 ├── .env / .env.example
 ├── docs/ (DEPLOY.md, schema.sql)
 ├── PROD_AUDIT.md              # исходный аудит прототипа + план этапов
-├── README.md                  # актуален, обновлён вместе с 8.5/8.6 (bf8040f)
+├── README.md                  # актуален, обновлён вместе с 8.7 (a2354a4)
 └── ReadmeOkPulse.md           # ← этот файл
 ```
 
@@ -89,7 +91,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **users** — `login` UNIQUE, `password_hash` (Argon2id), `role` (admin|manager|operator), `active`, `employee_id → employees`.
 - **sessions** — `token_hash` UNIQUE (в БД только SHA-256 токена), `expires_at`, `remember`, `revoked_at`.
 - **reports** — `type`, `filename`, `file_hash` UNIQUE (sha256, дедупликация), `period_from/to`, `row_count`, `uploaded_by`.
-- **calls** — `report_id` (CASCADE), `event_ts`, `phone` (полный), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual). UNIQUE-индекс `ux_calls_event_emp` (`event_ts, employee_id`): дедупликация событий. `source` в ключе НЕ участвует с 0003: Oktell пишет одно и то же событие и в выгрузку «исходящие», и в «пропущенные» — с source в ключе такие пары задваивались.
+- **calls** — `report_id` (CASCADE), `event_ts`, `phone_enc` (AES-256-GCM, 8.7 — открытого `phone` больше нет), `phone_hash` (HMAC-SHA256 от одних цифр — точный поиск, индекс `idx_calls_phone_hash`), `phone_last4` (последние 4 цифры открыто — общий поиск q, индекс `idx_calls_phone_last4`), `employee_id`, `project`, `task`, `result`, `reaction_sec`, `source` (out|missed|manual). UNIQUE-индекс `ux_calls_event_emp` (`event_ts, employee_id`): дедупликация событий. `source` в ключе НЕ участвует с 0003: Oktell пишет одно и то же событие и в выгрузку «исходящие», и в «пропущенные» — с source в ключе такие пары задваивались. Шифрование — ключ `PHONE_ENC_KEY` в `.env`, в БД номера непрозрачны (§8.5).
 - **hourly_stats / ops_daily / status_log** — агрегатные отчёты, привязаны к `report_id`. Тоже защищены от дублей.
 - **audit_log** — append-only (UPDATE/DELETE запрещены триггером `forbid_audit_mutation`). FK на `actor_id` убран в schema_v3.
 - **episodes** — материализованные эпизоды детектора: `rule`, `severity`, `employee_id`, `day`, `start/end_ts`, счётчики, `projects text[]`, `call_ids bigint[]`, `extra jsonb`. UNIQUE(`rule`,`employee_id`,`day`).
@@ -107,12 +109,14 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - **users** (admin): `GET|POST /users`, `PATCH|DELETE /users/{id}`, `POST /users/{id}/password`, `GET /audit?limit=&offset=`.
 - **employees** (admin|manager): `POST /employees/sync` (body `{names:[...]}`, upsert по нормализованному ФИО + автопривязка существующих учёток), `GET /employees/`, `PATCH /employees/{id}?excluded=true|false`.
 - **reports** (admin|manager): `POST /reports/import` (multipart `file`, опц. поле `day` для hourly/ops) → `{job_id, report, total_rows, skipped, duplicates, errors, warnings, employees, episodes}`; `GET /reports`; `DELETE /reports/{id}`; `GET /data/summary`; `GET /import-jobs`.
-- **data**: `GET /data/bounds` → `{min,max,tz}`; `GET /data?from=&to=&unmask=` → снапшот `{bounds,from,to,tz,truncated,unmasked,unmask_left,calls,hourly,ops,status,reports,employees}`; `GET /calls?day=&from=&to=&unmask=&limit=&offset=` → `{total,limit,offset,unmasked,items}`; `GET /calls?phone=<6+ цифр>` — точное совпадение цифр номера по всей базе (admin|manager); `POST|PATCH|DELETE /calls…`, `POST /calls/bulk-delete`.
+- **data**: `GET /data/bounds` → `{min,max,tz}`; `GET /data?from=&to=&unmask=` → снапшот `{bounds,from,to,tz,truncated,unmasked,unmask_left,calls,hourly,ops,status,reports,employees}`; `GET /calls?day=&from=&to=&unmask=&limit=&offset=` → `{total,limit,offset,unmasked,items}`; `GET /calls?phone=<6+ цифр>` — точное совпадение цифр номера по всей базе (по `phone_hash`, 8.7; admin|manager); `POST|PATCH|DELETE /calls…`, `POST /calls/bulk-delete`.
 - **unmask** (8.4b): `POST /unmask/start` (admin|manager) — окно раскрытия номеров на 5 минут, грант хранится на сервере, аудит `mask_off`; `POST /unmask/stop` — раньше срока (аудит `mask_on`); `GET /unmask/status` → `{active,left}`.
 - **detector**: `GET /detector/settings`; `PUT /detector/settings` (валидирует, сохраняет и сразу пересчитывает все эпизоды); `POST /detector/recompute` (body `{date_from?,date_to?}`); `GET /detector/episodes?from=&to=&severity=&rule=&limit=&offset=`; `GET /detector/episodes/{id}?unmask=` (возвращает эпизод + его события).
 - **export** (admin|manager): `GET /export/calls?...` — серверный CSV реестра; фильтры как у `/calls` плюс `ids=` (выбранное/события эпизода); полные номера — только в окне раскрытия; каждый экспорт в аудит; 60 экспортов/час.
 
 **Маскирование (8.4b):** по умолчанию номера замаскированы (`*******0600`). Полные — только пока активно окно раскрытия (`POST /unmask/start`, 5 минут по серверным часам, fail-closed); причина не запрашивается — в `audit_log` пишутся факт и срок. Это действует для снапшота, реестра, эпизодов детектора и `/export/calls`; `unmask=1` без активного окна возвращает маску. Для operator сервер отдаёт только его собственные события.
+
+**Поиск по номеру (8.7):** точный — `GET /calls?phone=` по `phone_hash` (полный номер, как и раньше). Общий поиск q: цифровой запрос (только цифры/разделители, ≥4 цифр) ищет по `phone_last4`, т.е. по последним 4 цифрам номера; поиск по середине номера невозможен — полный номер в БД зашифрован. Остальной q — ILIKE по ФИО/проекту/задаче/результату.
 
 ### 5.1. Имена полей сервера ≠ имена полей фронта (ВАЖНО)
 
@@ -171,6 +175,7 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 - Perf: один рендер при старте, content-visibility оффскрин-карточек, запоминание пути снапшота. ✅ (2769b2e)
 - Шрифты самохостятся; jsdelivr убран из index.html и CSP. ✅ (07b083a)
 - Дедупликация событий: ключ (дата/время + оператор) без source; cross-source дубли вычищены миграцией 0003, дублей в базе 0 (проверено на сервере 07.12). ✅ (bf8040f)
+- Шифрование номеров (8.7): импорт/ручная запись шифруют, реестр/снапшот/экспорт расшифровывают перед маскированием, точный поиск по номеру работает; юнит-тесты phone_crypto (roundtrip/ротация/fail-closed) и смоук бэкфилла 0004 — локально. Серверный смоук — после деплоя (§8.5). ✅ (a2354a4)
 
 ### 7.1. Смоук-тест по ролям — ПРОВЕСТИ
 
@@ -204,9 +209,26 @@ curl -s http://127.0.0.1:8090/healthz      # → {"status":"ok"}
 
 - **Окно «Показать руководителей · 5 мин»** по аналогии с маской номеров (грант на сервере + кнопка с таймером + автопересчёт детектора при открытии/закрытии). Причина отложки: требует синхронной правки сервера и фронта, делаем после стабилизации текущих фиксов.
 
-### 8.5. Шифрование номеров на сервере — ПЛАН
+### 8.5. Шифрование номеров в БД — ГОТОВО (8.7, a2354a4)
 
-Телефоны сейчас лежат в БД открытым текстом. План: AES-256-GCM на уровне приложения (`cryptography`, ключ в `.env`, вне базы), колонки `phone_enc` + `phone_last4` (маска без расшифровки) + `phone_hash` (HMAC для точного поиска — `GET /calls?phone=` продолжает работать), Alembic-миграция с бэкфиллом существующих строк, затем удаление открытой колонки `phone`.
+Реализовано в 8.7. Ключ — только в приложении, в дампе/бэкапе БД номера непрозрачны:
+
+- `backend/app/phone_crypto.py`: AES-256-GCM (`cryptography`), шифротекст `v1:<nonce b64>:<ct b64>`; `phone_hash` — HMAC-SHA256 от одних цифр (точный поиск `GET /calls?phone=`); `phone_last4` — последние 4 цифры открыто (общий поиск q — то же, что видит маска). Ротация ключей: `PHONE_ENC_KEY` — список через запятую, шифрование первым, расшифровка перебором всех; старые строки остаются на старом ключе, полная перезашифровка — отдельной процедурой при необходимости.
+- миграция `0004`: колонки `phone_enc/phone_hash/phone_last4` → бэкфилл шифрованием в Python → контроль «строк без шифротекта — 0» → только потом удаление открытой колонки `phone` + NOT NULL + индексы. Fail-closed: без валидного `PHONE_ENC_KEY` миграция падает ДО удаления открытых данных, приложение не стартует.
+- расшифровка — в `data.py`/`export.py` перед маскированием; сбой ключа → маска «—» + предупреждение в лог (не более 5 раз).
+
+**Деплой 8.7 — ключ ДО первого старта нового образа:**
+
+```bash
+# 1. ключ в .env (на сервере)
+echo "PHONE_ENC_KEY=$(openssl rand -base64 32)" >> /opt/OktellPulse/OktellPulse/.env
+# 2. обновление (миграция 0004 применится автоматически)
+cd /opt/OktellPulse/OktellPulse && git pull && docker compose up -d --build
+```
+
+Проверки после деплоя: `alembic_version` = `0004`; `docker compose logs --tail=30 app` без ошибок; в реестре номера маскируются, точный поиск по номеру работает (команды — §9).
+
+**ВАЖНО: потеря ключа = потеря номеров.** `PHONE_ENC_KEY` хранить вместе с бэкапами БД (бэкапить `.env`).
 
 ## 9. Проверочные команды (шпаргалка)
 
@@ -221,6 +243,10 @@ curl -s -c /tmp/pulse.jar -X POST "$B/auth/login" -H 'Content-Type: application/
 curl -s -b /tmp/pulse.jar -H "$H" "$B/auth/me"; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/data/bounds"; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/data/summary"; echo
+
+# 8.7: все номера зашифрованы (v1:...), открытых цифр в phone_enc нет — должно быть 0
+docker compose exec app python -c \
+  "import asyncio,asyncpg,os; u=os.environ['DATABASE_URL'].replace('postgresql+asyncpg://','postgresql://',1); c=asyncio.run(asyncpg.connect(u)); print(c.fetchval(\"SELECT count(*) FROM calls WHERE phone_enc IS NULL OR NOT phone_enc LIKE 'v1:%'\"))"
 
 # детектор
 curl -s -b /tmp/pulse.jar -H "$H" "$B/detector/settings"; echo
@@ -241,7 +267,7 @@ grep -n '+""+' backend/static/js/*.js     # должно быть ПУСТО
 
 ```js
 // было (правильно)
-'<button class="nav-it'+(cond?' act':'')+'"'+A('nav','data-r="overview"')+'>'
+'<button class="nav-it'+(cond?' act':'')+"'"+A('nav','data-r="overview"')+'>'
 // стало (сломано)
 '<button class="nav-it'+(cond?' act':'')+""+A('nav','data-r="overview"')+'>'
 ```
@@ -279,6 +305,9 @@ s = s.replace("+\"\"+'\"", "+'\"")
 - После правок статики — **Ctrl+F5** в браузере, иначе проверите старый кешированный JS.
 - Дедупликация: ключ события — дата/время + оператор, БЕЗ source. Oktell пишет одно и то же физическое событие и в выгрузку «исходящие», и в «пропущенные» (у пар различается только «Реакция»: время реакции ≠ время ожидания в очереди) — с source в ключе (0002) такие пары задваивались в «Событиях эпизода». Исправлено миграцией 0003 (bf8040f). Не возвращайте source в ключ.
 - Шрифты локально: после коммита `07b083a` шрифты лежат в `backend/static/fonts/`, подключаются через `fonts.css`. Если кто-то вернёт CDN-ссылку в `index.html` — CSP заблокирует (в `main.py` убран `cdn.jsdelivr.net` из `style-src` и `font-src`).
+- Шифрование 8.7: НЕ теряйте `PHONE_ENC_KEY` — без него номера не расшифровываются (fail-closed) и это потеря данных. Ключи — base64 по 32 байта через запятую, новый ПЕРВЫМ (шифрование первым, расшифровка перебором).
+- В `data.py` не переименовывать `BOUNDS_SQL`, `TZ_NAME`, `_operator_emp`, `mask_phone` (импортирует `routers/detector.py`) и `_q_condition`, `_dec`, `_phone`, `_bounds`, `_naive`, `_parse_day`, `_range`, `_full_unmask`, `SORT_MAP` (импортирует `export.py`) — иначе ImportError и контейнер в цикле рестарта.
+- Общий поиск q по цифрам — только по последним 4 цифрам (`phone_last4`); поиск по середине номера невозможен, полный номер — параметр `phone` (точное совпадение). Ожидаемо для пользователей, объяснить при вопросах.
 
 ### 10.4. Маска, буфер обмена и строки (8.4 → 8.4b, 2026-12-06)
 - Разрыв строки внутри одинарных кавычек = SyntaxError всего файла: в `io.js` (638db95) текст промпта перенесли построчно внутри литерала — `io.js` не парсился, страница показывала только фон (старт приложения живёт в `io.js`). Лечится `\n` в строке; после правок фронта — `node --check` по всем js.
@@ -297,20 +326,22 @@ s = s.replace("+\"\"+'\"", "+'\"")
 ## 11. Быстрый старт для новой сессии
 
 1. Прочитать §0 (статус) и §8 (хвосты).
-2. Все функциональные этапы закрыты — осталось только эксплуатационное (этап 6).
-3. Прогнать смоук-тест §7.1 по трём ролям — после массового рефакторинга он не выполнен.
-4. Проверять всё командами из §9 и `docker compose logs --tail=30 app`.
-5. После каждого значимого этапа — коммит + тег (как в §12).
+2. Функциональные этапы 2–5 и 8.7 (шифрование номеров) закрыты — осталось только эксплуатационное (этап 6).
+3. Если 8.7 ещё не деплоен: `PHONE_ENC_KEY` в `.env` ДО `docker compose up` — см. §8.5.
+4. Прогнать смоук-тест §7.1 по трём ролям — после массового рефакторинга он не выполнен.
+5. Проверять всё командами из §9 и `docker compose logs --tail=30 app`.
+6. После каждого значимого этапа — коммит + тег (как в §12).
 
 ## 12. Контрольная точка
 
 ```
-commit bf8040f (HEAD -> main)
-checkpoint: этапы 2–5 + 8.4b (окно раскрытия, серверный экспорт, Alembic),
-            8.5 — дедупликация событий (0002: индексы + чистка дублей; 0003: ключ без source),
-            вечерние фиксы 06.12 (реестр/экспорт/эпизоды/форма/руководители), perf-пакет, шрифты локально
+commit a2354a4 (HEAD -> main)
+checkpoint: этапы 2–5 + 8.4b (маскирование, окно раскрытия, серверный экспорт),
+            8.5 — дедупликация (0002/0003), 8.6 — шрифты локально + perf,
+            8.7 — шифрование номеров в БД (0004: phone_enc/phone_hash/phone_last4,
+            ключ PHONE_ENC_KEY в .env, fail-closed)
 
-Тег (поставить вручную на сервере): git tag working-stage3-dedup bf8040f && git push origin working-stage3-dedup
-Предыдущая точка: 07b083a (tag working-stage3-complete), до неё d42fa10 (tag working-stage3-b2).
-Откаты: git checkout working-stage3-complete / git reset --hard working-stage3-complete
+Тег (поставить вручную на сервере): git tag working-stage3-encrypt a2354a4 && git push origin working-stage3-encrypt
+Предыдущая точка: bf8040f (tag working-stage3-dedup), до неё 07b083a (tag working-stage3-complete), до неё d42fa10 (tag working-stage3-b2).
+Откаты: git checkout working-stage3-dedup / git reset --hard working-stage3-dedup
 ```
