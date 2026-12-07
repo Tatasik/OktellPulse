@@ -37,7 +37,8 @@ async def _resolve_employees(c, names):
 
 async def _insert_rows(c, rid, parsed, emp_ids):
     """Загрузка строк отчёта: COPY во временную таблицу, затем
-    INSERT ... ON CONFLICT DO NOTHING по уникальным индексам (миграция 0002).
+    INSERT ... ON CONFLICT DO NOTHING по уникальным индексам
+    (миграции 0002/0003; ключ calls — дата/время + оператор, без источника).
 
     Дубли пропускаются молча: событие уже есть в базе (пересекающиеся выгрузки)
     или повторено внутри самого файла. Возвращает число пропущенных дублей.
@@ -62,7 +63,7 @@ async def _insert_rows(c, rid, parsed, emp_ids):
             "                  result, reaction_sec, source) "
             "SELECT report_id, event_ts, phone, employee_id, project, task, result, "
             "       reaction_sec, source FROM imp_calls "
-            "ON CONFLICT (event_ts, employee_id, source) DO NOTHING RETURNING 1) "
+            "ON CONFLICT (event_ts, employee_id) DO NOTHING RETURNING 1) "
             "SELECT count(*) FROM ins")
         return len(recs) - int(ins or 0)
     elif parsed.type == "hourly":
