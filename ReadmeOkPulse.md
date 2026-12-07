@@ -267,7 +267,7 @@ grep -n '+""+' backend/static/js/*.js     # должно быть ПУСТО
 
 ```js
 // было (правильно)
-'<button class="nav-it'+(cond?' act':'')+"'"+A('nav','data-r="overview"')+'>'
+'<button class="nav-it'+(cond?' act':'')+'"'+A('nav','data-r="overview"')+'>'
 // стало (сломано)
 '<button class="nav-it'+(cond?' act':'')+""+A('nav','data-r="overview"')+'>'
 ```
