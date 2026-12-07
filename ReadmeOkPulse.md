@@ -6,7 +6,7 @@
 Репозиторий: https://github.com/Tatasik/OktellPulse
 Сервер: `/opt/OktellPulse/OktellPulse`, Docker-контейнер `oktell-pulse`
 (service в compose — `app`), порт `8090`.
-Контрольная точка: коммит `a2354a4` (см. §12).
+Контрольная точка: коммит `10eec0f` (см. §12).
 
 ## 0. Статус одной строкой
 
@@ -244,9 +244,21 @@ curl -s -b /tmp/pulse.jar -H "$H" "$B/auth/me"; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/data/bounds"; echo
 curl -s -b /tmp/pulse.jar -H "$H" "$B/data/summary"; echo
 
-# 8.7: все номера зашифрованы (v1:...), открытых цифр в phone_enc нет — должно быть 0
-docker compose exec app python -c \
-  "import asyncio,asyncpg,os; u=os.environ['DATABASE_URL'].replace('postgresql+asyncpg://','postgresql://',1); c=asyncio.run(asyncpg.connect(u)); print(c.fetchval(\"SELECT count(*) FROM calls WHERE phone_enc IS NULL OR NOT phone_enc LIKE 'v1:%'\"))"
+# 8.7: версия схемы и все номера зашифрованы (незашифрованных должно быть 0)
+docker compose exec -T app python - <<'EOF'
+import asyncio, os, asyncpg
+
+async def main():
+    u = os.environ['DATABASE_URL'].replace('postgresql+asyncpg://', 'postgresql://', 1)
+    c = await asyncpg.connect(u)
+    print('alembic_version:', await c.fetchval('SELECT version_num FROM alembic_version'))
+    print('незашифрованных номеров (должно быть 0):',
+          await c.fetchval("SELECT count(*) FROM calls WHERE phone_enc IS NULL OR NOT phone_enc LIKE 'v1:%'"))
+    print('всего записей calls:', await c.fetchval('SELECT count(*) FROM calls'))
+    await c.close()
+
+asyncio.run(main())
+EOF
 
 # детектор
 curl -s -b /tmp/pulse.jar -H "$H" "$B/detector/settings"; echo
@@ -307,6 +319,14 @@ s = s.replace("+\"\"+'\"", "+'\"")
 - Шрифты локально: после коммита `07b083a` шрифты лежат в `backend/static/fonts/`, подключаются через `fonts.css`. Если кто-то вернёт CDN-ссылку в `index.html` — CSP заблокирует (в `main.py` убран `cdn.jsdelivr.net` из `style-src` и `font-src`).
 - Шифрование 8.7: НЕ теряйте `PHONE_ENC_KEY` — без него номера не расшифровываются (fail-closed) и это потеря данных. Ключи — base64 по 32 байта через запятую, новый ПЕРВЫМ (шифрование первым, расшифровка перебором).
 - В `data.py` не переименовывать `BOUNDS_SQL`, `TZ_NAME`, `_operator_emp`, `mask_phone` (импортирует `routers/detector.py`) и `_q_condition`, `_dec`, `_phone`, `_bounds`, `_naive`, `_parse_day`, `_range`, `_full_unmask`, `SORT_MAP` (импортирует `export.py`) — иначе ImportError и контейнер в цикле рестарта.
+- Миграция, удаляющая колонку, требует ревизии ВСЕХ читателей таблицы, а не только
+  «основных» роутеров. В a2354a4 (8.7) обновили data.py/export.py/reports.py, но
+  пропустили routers/detector.py: get_episode делал SELECT ... phone ... FROM calls —
+  детали эпизода падали с 500, при этом список эпизодов работал (он к calls не ходит),
+  поэтому регрессия не была видна на первом экране. Исправлено 10eec0f.
+  Правило: перед DROP COLUMN — `rg '\bphone\b' backend/app` (и аналоги для любой
+  колонки); список найденных файлов = контракт правки. После миграции прогнать каждый
+  эндпоинт, читающий таблицу, а не только тот, что первым открыт в UI.
 - Общий поиск q по цифрам — только по последним 4 цифрам (`phone_last4`); поиск по середине номера невозможен, полный номер — параметр `phone` (точное совпадение). Ожидаемо для пользователей, объяснить при вопросах.
 
 ### 10.4. Маска, буфер обмена и строки (8.4 → 8.4b, 2026-12-06)
@@ -335,13 +355,15 @@ s = s.replace("+\"\"+'\"", "+'\"")
 ## 12. Контрольная точка
 
 ```
-commit a2354a4 (HEAD -> main)
+commit 10eec0f (HEAD -> main)
 checkpoint: этапы 2–5 + 8.4b (маскирование, окно раскрытия, серверный экспорт),
             8.5 — дедупликация (0002/0003), 8.6 — шрифты локально + perf,
-            8.7 — шифрование номеров в БД (0004: phone_enc/phone_hash/phone_last4,
-            ключ PHONE_ENC_KEY в .env, fail-closed)
+            8.7 — шифрование номеров (0004: phone_enc/phone_hash/phone_last4,
+            ключ PHONE_ENC_KEY в .env, fail-closed) + фикс пропущенного
+            routers/detector.py и harden decrypt() против повреждённого шифротекста
 
-Тег (поставить вручную на сервере): git tag working-stage3-encrypt a2354a4 && git push origin working-stage3-encrypt
-Предыдущая точка: bf8040f (tag working-stage3-dedup), до неё 07b083a (tag working-stage3-complete), до неё d42fa10 (tag working-stage3-b2).
-Откаты: git checkout working-stage3-dedup / git reset --hard working-stage3-dedup
+Тег: git tag working-stage3-encrypt 10eec0f && git push origin working-stage3-encrypt
+Предыдущая точка: bf8040f (tag working-stage3-dedup), до неё 07b083a (working-stage3-complete),
+до неё d42fa10 (working-stage3-b2).
+Откаты: git checkout working-stage3-encrypt / git reset --hard working-stage3-encrypt
 ```
