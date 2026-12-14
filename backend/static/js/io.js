@@ -204,8 +204,9 @@ const ACT={
 'drawer-close':()=>closeDrawer(),
 'sound':()=>{S.ui.sound=!S.ui.sound;save();if(SESS)renderShell();else{const b=$('#login .sound');if(b){b.classList.toggle('on',S.ui.sound);b.innerHTML=ico(S.ui.sound?'vol':'mute',18);}}if(S.ui.sound)snd('ok');toast(S.ui.sound?'Звук включён':'Звук выключен','info');},
 'theme':()=>{S.ui.theme=S.ui.theme==='light'?'night':'light';save();applyTheme();snd('click');
-const b=$('#topbar [data-action="theme"]');if(b)b.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',19);
-const lb=$('#login [data-action="theme"]');if(lb)lb.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',18);
+const ttip=()=>S.ui.theme==='light'?'Светлая тема|Переключить на ночную':'Ночная тема|Переключить на светлую';
+const b=$('#topbar [data-action="theme"]');if(b){b.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',19);b.setAttribute('data-tt',ttip());}
+const lb=$('#login [data-action="theme"]');if(lb){lb.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',18);lb.setAttribute('data-tt',ttip());}
 toast(S.ui.theme==='light'?'Светлая тема':'Ночная тема','info');},
 'import-open':()=>{if(!isStaff()){toast('Импорт доступен руководителю и администратору','warn');return;}$('#file').value='';$('#file').click();},
 'range-full':()=>applyPreset('all'),

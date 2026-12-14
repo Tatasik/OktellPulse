@@ -3,18 +3,18 @@
 color-scheme:dark;
 --bg0:#05070f;--bg1:#0a101f;--panel:rgba(13,21,38,.78);--panel2:#0e1628;--panel3:#111c33;
 --line:rgba(122,160,255,.14);--line2:rgba(122,160,255,.3);
---tx:#e9efff;--tx2:var(--tx2);--tx3:var(--tx3);
+--tx:#e9efff;--tx2:#9db0d6;--tx3:#5f7196;
 --cyan:#19c8ff;--teal:#16e0b8;--red:#ff3b5c;--orange:#ff9f2e;--amber:#ffd166;--green:#2fe089;--violet:#8f6bff;--blue:#4d7dff;--magenta:#ff5ea8;--slate:#5b7a9d;
 --grad:linear-gradient(135deg,#19c8ff,#16e0b8);
---on-grad:var(--on-grad);--red-soft:var(--red-soft);--violet-soft:var(--violet-soft);
---track:var(--track);--track2:rgba(122,160,255,.12);--idle:#22304d;
+--on-grad:#04222e;--red-soft:#ff8296;--violet-soft:#c9b8ff;
+--track:rgba(122,160,255,.07);--track2:rgba(122,160,255,.12);--idle:#22304d;
 --side-bg:linear-gradient(180deg,rgba(10,16,31,.92),rgba(7,11,22,.94));
---topbar-bg:rgba(6,9,18,.82);--panel-soft:var(--panel-soft);--panel-btn:var(--panel-btn);
---chip-bg:var(--chip-bg);--chip-soft:var(--chip-soft);--chip-ink:rgba(0,0,0,.27);
---well-bg:rgba(6,9,18,.55);--tip-bg:#0d1526;--bg-hi:var(--bg-hi);--scrim-bg:var(--scrim-bg);
+--topbar-bg:rgba(6,9,18,.82);--panel-soft:rgba(10,16,31,.55);--panel-btn:rgba(17,28,51,.7);
+--chip-bg:rgba(13,21,38,.6);--chip-soft:rgba(13,21,38,.5);--chip-ink:rgba(0,0,0,.27);
+--well-bg:rgba(6,9,18,.55);--tip-bg:#0d1526;--bg-hi:#0c1730;--scrim-bg:rgba(3,6,14,.62);
 --toast-bg:linear-gradient(180deg,#101a30,#0b1222);--drawer-bg:linear-gradient(180deg,#0d1526,#080d1a);
 --card-grad:linear-gradient(180deg,rgba(16,26,48,.92),rgba(9,14,26,.94));
---code-tx:var(--code-tx);
+--code-tx:#9fd8ff;
 --r:16px;--rs:10px;
 --fd:'Unbounded Variable','Manrope Variable',system-ui,sans-serif;
 --fb:'Manrope Variable',system-ui,'Segoe UI',sans-serif;
@@ -609,5 +609,6 @@ color-scheme:light;
 :root[data-theme="light"] input[type=range]{background:linear-gradient(90deg,#0789be,#c9d6ea)}
 :root[data-theme="light"] .ecg-base{stroke:rgba(7,137,190,.2)}
 :root[data-theme="light"] .vc-name{color:#6b46d9}
+:root[data-theme="light"] .hm-v{fill:#ffffff;paint-order:stroke;stroke:rgba(224,51,86,.55);stroke-width:2px;stroke-linejoin:round}
 :root[data-theme="light"] .vc-name:hover{color:#43279e}
 :root[data-theme="light"] .tip b{color:var(--tx)}
