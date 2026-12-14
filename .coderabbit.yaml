@@ -3,3 +3,5 @@
 # automatically and responds to @coderabbitai comments.
 reviews:
   profile: chill
+  auto_review:
+    drafts: true
