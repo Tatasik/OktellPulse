@@ -75,19 +75,21 @@ lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 01
 key:'<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l3 3M13 9l2 2"/>',
 userPlus:'<circle cx="10" cy="8" r="3.4"/><path d="M3.5 20c.7-3.4 3.2-5.2 6.5-5.2 1.4 0 2.7.3 3.8 1"/><path d="M18 14v6M15 17h6"/>',
 server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.5M7 16.5h.5"/>',
-wave:'<path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3"/>'
+wave:'<path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3"/>',
+sun:'<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12h2.5M19 12h2.5M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/>',
+moon:'<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/>'
 };
 const ico=(n,sz)=>'<svg class="ic" width="'+(sz||18)+'" height="'+(sz||18)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';
 /* ---------- domain constants ---------- */
 const RES={U:'Успех',P:'Пропуск оператором',D:'Удален оператором',X:'Не отвечает',B:'Занято',O:'Оператор отсутствует',F:'Отбой из дозванивающихся',N:'Неопределен'};
 const RMETA={};
-RMETA[RES.U]={c:'#2fe089'};RMETA[RES.P]={c:'#ff3b5c'};RMETA[RES.D]={c:'#ff9f2e'};
-RMETA[RES.X]={c:'#8f6bff'};RMETA[RES.B]={c:'#ffd166'};RMETA[RES.O]={c:'#5b7a9d'};
-RMETA[RES.F]={c:'#19c8ff'};RMETA[RES.N]={c:'#ff5ea8'};
+RMETA[RES.U]={c:'var(--green)'};RMETA[RES.P]={c:'var(--red)'};RMETA[RES.D]={c:'var(--orange)'};
+RMETA[RES.X]={c:'var(--violet)'};RMETA[RES.B]={c:'var(--amber)'};RMETA[RES.O]={c:'var(--slate)'};
+RMETA[RES.F]={c:'var(--cyan)'};RMETA[RES.N]={c:'var(--magenta)'};
 const RORDER=[RES.U,RES.P,RES.D,RES.X,RES.B,RES.O,RES.F,RES.N];
 const isBad=r=>r===RES.P||r===RES.D;
-const RTYPES={out:{n:'Исходящие · удержание',ic:'phone',c:'#19c8ff'},missed:{n:'Пропущенные вызовы',ic:'alert',c:'#ff3b5c'},hourly:{n:'Почасовая по проекту',ic:'clock',c:'#8f6bff'},ops:{n:'Работа операторов',ic:'users',c:'#2fe089'},status:{n:'Состояния в КЦ / вне КЦ',ic:'wave',c:'#ffd166'},manual:{n:'Ручные записи',ic:'edit',c:'#ff5ea8'}};
-const SEV={critical:{n:'Критический',c:'#ff3b5c',r:3},high:{n:'Высокий',c:'#ff9f2e',r:2},medium:{n:'Средний',c:'#ffd166',r:1}};
+const RTYPES={out:{n:'Исходящие · удержание',ic:'phone',c:'var(--cyan)'},missed:{n:'Пропущенные вызовы',ic:'alert',c:'var(--red)'},hourly:{n:'Почасовая по проекту',ic:'clock',c:'var(--violet)'},ops:{n:'Работа операторов',ic:'users',c:'var(--green)'},status:{n:'Состояния в КЦ / вне КЦ',ic:'wave',c:'var(--amber)'},manual:{n:'Ручные записи',ic:'edit',c:'var(--magenta)'}};
+const SEV={critical:{n:'Критический',c:'var(--red)',r:3},high:{n:'Высокий',c:'var(--orange)',r:2},medium:{n:'Средний',c:'var(--amber)',r:1}};
 const RULES={burst:{n:'«Пулемёт» — массовый сброс',ic:'bolt',d:'Плотность пропусков и удалений в скользящем окне'},rapid:{n:'«Мгновенный сброс»',ic:'timer',d:'Аномально быстрая реакция на сбросах за день'},chain:{n:'«Цепочка удалений»',ic:'chain',d:'3+ удаления задач в течение 10 минут'},purge:{n:'«Чистка»',ic:'broom',d:'Доля удалений от всех действий за день'}};
 const maskPhone=p=>{const s=String(p==null?'':p).replace(/\D/g,'');return s.length>=4?'*'.repeat(s.length-4)+s.slice(-4):(s||'—');};
 const projOfTask=task=>{const t=String(task||'').trim();if(t.indexOf(':')>0)return t.split(':')[0].trim();if(/ИСКРА-ВЭКТ/i.test(t))return 'ИСКРА-ВЭКТ';if(/ТЕЛИНКОМ/i.test(t))return 'Telincom';return t.split(' ')[0]||'—';};
@@ -97,7 +99,7 @@ const today=dayKey(Date.now());
 return {v:3,nextId:1,reports:[],calls:[],hourly:[],ops:[],status:[],users:[],audit:[],
 settings:{window:60,burst:10,critical:20,rapid:5,purge:30,minAct:5,exclude:true,rules:{burst:true,rapid:true,chain:true,purge:true}},
 views:[],
-ui:{route:'overview',preset:'all',from:today,to:today,hidden:[],sound:true,viewForm:false,preview:null,unmask:false,adminTab:'staff',staffQ:'',staffRole:'',staffNoAccess:false,auditFilter:'all',
+ui:{route:'overview',preset:'all',from:today,to:today,hidden:[],sound:true,theme:'night',viewForm:false,preview:null,unmask:false,adminTab:'staff',staffQ:'',staffRole:'',staffNoAccess:false,auditFilter:'all',
 reg:{q:'',emp:'',proj:'',res:[],report:null,day:null,sort:'t',dir:-1,page:1,per:25,sel:[]}}};
 }
 /* ---------- state ---------- */
@@ -154,6 +156,13 @@ const episodes=Array.isArray(window.SRV_EPISODES)?window.SRV_EPISODES:[];
 D={calls:calls,byRes:byRes,byEmp:byEmp,byProj:byProj,byDay:byDay,days:days,heat:heat,hourly:hourly,ops:ops,status:status,episodes:episodes,
 total:calls.length,bad:bad,succ:succ,del:del,skip:bad-del,avgRea:calls.length?reaSum/calls.length:0,
 crit:episodes.filter(e=>e.sev==='critical').length};
+}
+/* ---------- theme ---------- */
+function applyTheme(){
+const t=S&&S.ui.theme==='light'?'light':'night';
+document.documentElement.setAttribute('data-theme',t);
+const m=document.querySelector('meta[name="theme-color"]');
+if(m)m.setAttribute('content',t==='light'?'#eef2f8':'#05070f');
 }
 /* ---------- sound ---------- */
 let AC=null;

@@ -103,7 +103,7 @@ const arr=(SRV.audit||[]).filter(a=>g.indexOf(a.action)>=0);
 if(!arr.length)return emptyMini('Событий этого типа пока нет');
 return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Время</th><th>Событие</th><th>Кто</th><th>Цель</th><th>Детали</th><th class="hide-sm">IP</th></tr></thead><tbody>'+
 arr.slice(0,120).map(a=>{
-const m=AUD[a.action]||{n:a.action,c:'#5b7a9d'};const t=srvDate(a.ts);
+const m=AUD[a.action]||{n:a.action,c:'var(--slate)'};const t=srvDate(a.ts);
 return '<tr><td class="mono nw">'+(t?dShort(t)+' <b>'+tTime(t)+'</b>':'—')+'</td><td><span class="res-chip" style="--rc:'+m.c+'">'+esc(m.n)+'</span></td><td class="nw">'+esc(a.actor||'—')+'</td><td class="mono nw">'+esc(a.target_id||'—')+'</td><td class="dim">'+esc(a.detail||'—')+'</td><td class="mono nw hide-sm">'+esc(a.ip||'—')+'</td></tr>';
 }).join('')+'</tbody></table></div>';
 }
@@ -124,9 +124,9 @@ const total=SRV.users?SRV.users.length:'…';
 const active=SRV.users?SRV.users.filter(u=>u.active).length:'…';
 const off=SRV.users?SRV.users.filter(u=>!u.active).length:'…';
 let h=hero('Персонал и доступ','Учётные записи, роли и пароли хранятся на сервере (PostgreSQL, Argon2id). Администратор заводит пользователей и управляет доступом; журнал ведётся сервером и защищён от изменения.',
-chip(ico('users',13)+' учётных записей: <span id="adm-total">'+total+'</span>','#19c8ff')+
-chip(ico('check',13)+' активных: <span id="adm-active">'+active+'</span>','#2fe089')+
-chip(ico('lock',13)+' отключено: <span id="adm-off">'+off+'</span>','#ffd166'));
+chip(ico('users',13)+' учётных записей: <span id="adm-total">'+total+'</span>','var(--cyan)')+
+chip(ico('check',13)+' активных: <span id="adm-active">'+active+'</span>','var(--green)')+
+chip(ico('lock',13)+' отключено: <span id="adm-off">'+off+'</span>','var(--amber)'));
 const tab=S.ui.adminTab||'staff';
 h+='<div class="tabs rv">'+
 '<button class="tab'+(tab==='staff'?' act':'')+'"'+A('admin-tab','data-t="staff"')+'>'+ico('users',15)+'Персонал</button>'+
@@ -137,7 +137,7 @@ if(tab==='staff'){
 h+='<section class="card rv"><div class="card-b reg-tools"><div class="reg-row1">'+
 '<div class="search">'+ico('search',16)+'<input class="inp" id="staff-q" data-inp="staff-q" placeholder="Поиск: имя или логин…" value="'+ea(S.ui.staffQ||'')+'"></div>'+
 '<select class="sel" data-ch="staff-role" aria-label="Роль"><option value="">Все роли</option>'+['admin','manager','operator'].map(r=>'<option value="'+r+'"'+(S.ui.staffRole===r?' selected':'')+'>'+ROLE[r].n+'</option>').join('')+'</select>'+
-'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+'" style="--rc:#ffd166"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
+'<button class="f-chip'+(S.ui.staffNoAccess?' on':'')+'" style="--rc:var(--amber)"'+A('staff-noaccess')+'><i></i>Отключённые</button>'+
 '<button class="btn"'+A('srv-refresh')+'>'+ico('refresh',15)+'Обновить</button>'+
 '<button class="btn btn-prime"'+A('user-new')+'>'+ico('userPlus',15)+'Добавить учётную запись</button></div>'+
 '<p class="thr-note">Пароли хранятся только как хеш Argon2id. Отключение учётной записи завершает её сессии. Сервер не позволит понизить или удалить последнего активного администратора.</p>'+
@@ -147,7 +147,7 @@ h+='<section class="card rv"><header class="card-h">'+ico('shield',16)+'<h3>Уч
 const f=S.ui.auditFilter||'all';
 const names={all:'Все',login:'Входы и выходы',fail:'Ошибки входа',staff:'Персонал',pass:'Пароли',phone:'Номера'};
 h+='<section class="card rv"><header class="card-h">'+ico('rows',16)+'<h3>Журнал доступа</h3><span class="card-hint">последние 200 записей с сервера · показаны первые 120 по фильтру</span></header><div class="card-b">'+
-'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+'" style="--rc:#19c8ff"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
+'<div class="reg-row2" style="margin-bottom:12px">'+Object.keys(names).map(k=>'<button class="f-chip'+(f===k?' on':'')+'" style="--rc:var(--cyan)"'+A('log-filter','data-f="'+k+'"')+'><i></i>'+names[k]+'</button>').join('')+
 '<span class="flex1"></span><button class="btn sm"'+A('srv-refresh')+'>'+ico('refresh',14)+'Обновить</button><button class="btn sm"'+A('log-export')+'>'+ico('dl',14)+'CSV</button></div>'+
 '<div id="audit-table">'+auditBody()+'</div>'+
 '<p class="thr-note">'+ico('shield',13)+' Журнал append-only: изменение и удаление записей запрещены триггером PostgreSQL. Очистка через интерфейс невозможна.</p>'+
@@ -372,8 +372,8 @@ function updateTeamAccess() {
 
 function pageTeam() {
   let h = hero('Сотрудники', 'Справочник и показатели за выбранный период. Учётные записи привязываются к сотрудникам по ФИО.',
-    chip(ico('users', 13) + ' всего: ' + S.users.length, '#19c8ff') +
-    chip(ico('shield', 13) + ' руководителей: ' + S.users.filter(e => e.role !== 'operator').length, '#ffd166'));
+    chip(ico('users', 13) + ' всего: ' + S.users.length, 'var(--cyan)') +
+    chip(ico('shield', 13) + ' руководителей: ' + S.users.filter(e => e.role !== 'operator').length, 'var(--amber)'));
 
   const isAdminNow = isAdmin();
   const rows = S.users.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));

@@ -7,7 +7,7 @@ if(!vals.length)return '';
 const W=110,H=30,mx=Math.max.apply(null,vals)||1;
 const pts=vals.map((v,i)=>[i*(W/(Math.max(1,vals.length-1))),H-3-(H-8)*v/mx]);
 const dline=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
-return '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none"><path d="'+dline+' L'+W+' '+H+' L0 '+H+' Z" fill="'+color+'" opacity="0.12"/><path d="'+dline+'" fill="none" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round"/></svg>';
+return '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none"><path d="'+dline+' L'+W+' '+H+' L0 '+H+' Z" style="fill:'+color+'" opacity="0.12"/><path d="'+dline+'" fill="none" style="stroke:'+color+'" stroke-width="1.6" stroke-linecap="round"/></svg>';
 }
 function legendHtml(){
 const hid={};S.ui.hidden.forEach(r=>hid[r]=1);
@@ -24,7 +24,7 @@ let s='';
 for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;s+='<line x1="'+L+'" y1="'+y+'" x2="'+(W-Rm)+'" y2="'+y+'" class="gl"/><text x="'+(L-8)+'" y="'+(y+4)+'" class="ax" text-anchor="end">'+fmtInt(max*i/4)+'</text>';}
 rows.forEach((row,i)=>{
 const x=L+band*i+(band-bw)/2;let y=T+ph;
-row.segs.forEach(g=>{const h=ph*g.v/max;y-=h;s+='<rect class="seg" x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1.2,h).toFixed(1)+'" rx="2.5" fill="'+RMETA[g.r].c+'"'+TT(row.n+'|'+g.r+': '+g.v+' ('+fmtPct(pct(g.v,row.total))+')')+' style="animation-delay:'+(i*45)+'ms"/>';});
+row.segs.forEach(g=>{const h=ph*g.v/max;y-=h;s+='<rect class="seg" x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1.2,h).toFixed(1)+'" rx="2.5" style="fill:'+RMETA[g.r].c+';animation-delay:'+(i*45)+'ms"'+TT(row.n+'|'+g.r+': '+g.v+' ('+fmtPct(pct(g.v,row.total))+')')+'/>';});
 s+='<text x="'+(x+bw/2)+'" y="'+(y-7)+'" class="bv" text-anchor="middle">'+row.total+'</text>';
 s+='<text x="'+(x+bw/2)+'" y="'+(T+ph+18)+'" class="ax" text-anchor="end" transform="rotate(-28 '+(x+bw/2)+' '+(T+ph+18)+')">'+esc(row.n.split(' ')[0])+'</text>';
 });
@@ -37,7 +37,7 @@ const total=segs.reduce((s,g)=>s+g.v,0);
 if(!total)return emptyMini('Нет данных');
 const r=78,C=2*Math.PI*r;let acc=0,s='';
 segs.forEach(g=>{const len=C*g.v/total;
-s+='<circle class="dn-seg" cx="110" cy="110" r="'+r+'" fill="none" stroke="'+RMETA[g.r].c+'" stroke-width="26" stroke-dasharray="'+Math.max(0.5,len-2).toFixed(2)+' '+(C-len+2).toFixed(2)+'" stroke-dashoffset="'+(-acc).toFixed(2)+'"'+TT(g.r+'|'+g.v+' событий · '+fmtPct(pct(g.v,total)))+' transform="rotate(-90 110 110)"/>';acc+=len;});
+s+='<circle class="dn-seg" cx="110" cy="110" r="'+r+'" fill="none" style="stroke:'+RMETA[g.r].c+'" stroke-width="26" stroke-dasharray="'+Math.max(0.5,len-2).toFixed(2)+' '+(C-len+2).toFixed(2)+'" stroke-dashoffset="'+(-acc).toFixed(2)+'"'+TT(g.r+'|'+g.v+' событий · '+fmtPct(pct(g.v,total)))+' transform="rotate(-90 110 110)"/>';acc+=len;});
 const svg='<svg viewBox="0 0 220 220" class="donut">'+s+'<text x="110" y="104" class="dn-total" text-anchor="middle">'+fmtInt(total)+'</text><text x="110" y="126" class="dn-sub" text-anchor="middle">событий</text></svg>';
 const lg='<div class="dn-legend">'+RORDER.filter(r2=>D.byRes[r2]).map(r2=>'<button class="dn-row'+(hid[r2]?' off':'')+'"'+A('legend','data-r="'+ea(r2)+'"')+'><i style="background:'+RMETA[r2].c+'"></i><span>'+esc(r2)+'</span><b>'+D.byRes[r2]+'</b><em>'+fmtPct(pct(D.byRes[r2],total))+'</em></button>').join('')+'</div>';
 return '<div class="dn-wrap">'+svg+lg+'</div>';
@@ -57,13 +57,13 @@ const lineB=vals.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v.bad).toFixed(1))
 let dots='',hits='',labels='';
 const step=Math.max(1,Math.ceil(days.length/12));
 vals.forEach((v,i)=>{
-if(v.bad>0)dots+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v.bad).toFixed(1)+'" r="3" fill="#ff3b5c"/>';
+if(v.bad>0)dots+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v.bad).toFixed(1)+'" r="3" style="fill:var(--red)"/>';
 const bw=pw/Math.max(1,days.length-1);
 hits+='<rect x="'+(X(i)-bw/2).toFixed(1)+'" y="'+T+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="transparent"'+TT(dFull(new Date(days[i]+'T12:00:00').getTime())+'|Всего: '+v.total+' · успех: '+v.succ+'|Сбросы (пропуск+удаление): '+v.bad)+'/>';
 if(i%step===0)labels+='<text x="'+X(i).toFixed(1)+'" y="'+(H-12)+'" class="ax" text-anchor="middle">'+dShort(new Date(days[i]+'T12:00:00').getTime())+'</text>';
 });
-return '<svg viewBox="0 0 '+W+' '+H+'" class="chart"><defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19c8ff" stop-opacity="0.32"/><stop offset="1" stop-color="#19c8ff" stop-opacity="0.02"/></linearGradient></defs>'+grid+'<path d="'+area+'" fill="url(#gArea)"/><path d="'+lineT+'" fill="none" stroke="#19c8ff" stroke-width="2.2" stroke-linejoin="round"/><path d="'+lineB+'" fill="none" stroke="#ff3b5c" stroke-width="2" stroke-linejoin="round"/>'+dots+labels+hits+'</svg>'+
-'<div class="ch-note"><i class="dot" style="background:#19c8ff"></i>все события <i class="dot" style="background:#ff3b5c"></i>сбросы задач</div>';
+return '<svg viewBox="0 0 '+W+' '+H+'" class="chart"><defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--cyan)" stop-opacity="0.32"/><stop offset="1" style="stop-color:var(--cyan)" stop-opacity="0.02"/></linearGradient></defs>'+grid+'<path d="'+area+'" fill="url(#gArea)"/><path d="'+lineT+'" fill="none" style="stroke:var(--cyan)" stroke-width="2.2" stroke-linejoin="round"/><path d="'+lineB+'" fill="none" style="stroke:var(--red)" stroke-width="2" stroke-linejoin="round"/>'+dots+labels+hits+'</svg>'+
+'<div class="ch-note"><i class="dot" style="background:var(--cyan)"></i>все события <i class="dot" style="background:var(--red)"></i>сбросы задач</div>';
 }
 function chartHeat(){
 const emps=Object.keys(D.heat).map(n=>({n:n,tot:Object.keys(D.heat[n]).reduce((a,h)=>a+D.heat[n][h],0)})).sort((a,b)=>b.tot-a.tot).slice(0,8);
@@ -76,8 +76,8 @@ const y=8+ri*chh;
 s+='<text x="'+(lw-10)+'" y="'+(y+16)+'" class="ax hm-name" text-anchor="end">'+esc(e.n)+'</text>';
 for(let h=0;h<24;h++){
 const v=D.heat[e.n][h]||0,x=lw+h*cw;
-const fill=v>0?'rgba(255,59,92,'+(0.14+0.8*v/max).toFixed(2)+')':'rgba(122,160,255,0.05)';
-s+='<rect class="hm-cell" x="'+x+'" y="'+y+'" width="'+(cw-3)+'" height="'+(chh-4)+'" rx="5" fill="'+fill+'"'+(v>0?' stroke="rgba(255,59,92,0.35)"'+A('heat','data-emp="'+ea(e.n)+'" data-h="'+h+'"')+TT(e.n+'|'+pad(h)+':00–'+pad(h+1)+':00 · '+v+' сбросов|Нажмите — разбор часа'):'')+'/>';
+const fill=v>0?'rgba(255,59,92,'+(0.14+0.8*v/max).toFixed(2)+')':'var(--track)';
+s+='<rect class="hm-cell" x="'+x+'" y="'+y+'" width="'+(cw-3)+'" height="'+(chh-4)+'" rx="5" style="fill:'+fill+'"'+(v>0?' stroke="rgba(255,59,92,0.35)"'+A('heat','data-emp="'+ea(e.n)+'" data-h="'+h+'"')+TT(e.n+'|'+pad(h)+':00–'+pad(h+1)+':00 · '+v+' сбросов|Нажмите — разбор часа'):'')+'/>';
 if(v>0)s+='<text x="'+(x+(cw-3)/2)+'" y="'+(y+16)+'" class="hm-v" text-anchor="middle" pointer-events="none">'+v+'</text>';
 }
 });
@@ -109,21 +109,21 @@ for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;s+='<line x1="'+L+'" y1="'+y+'" x2="'+
 keys.forEach((k,i)=>{
 const a=agg[k],cx=L+band*i+band/2;
 const hs=ph*a.s/max,hl=ph*a.l/max;
-s+='<rect class="seg" x="'+(cx-bw-2)+'" y="'+(T+ph-hs)+'" width="'+bw+'" height="'+Math.max(1,hs)+'" rx="3" fill="#2fe089"'+TT(k+'|Обслужено: '+a.s+' из '+a.t)+'/>';
-s+='<rect class="seg" x="'+(cx+2)+'" y="'+(T+ph-hl)+'" width="'+bw+'" height="'+Math.max(1,hl)+'" rx="3" fill="#ff3b5c"'+TT(k+'|Потеряно: '+a.l+' из '+a.t+' ('+fmtPct(pct(a.l,a.t))+')')+'/>';
+s+='<rect class="seg" x="'+(cx-bw-2)+'" y="'+(T+ph-hs)+'" width="'+bw+'" height="'+Math.max(1,hs)+'" rx="3" style="fill:var(--green)"'+TT(k+'|Обслужено: '+a.s+' из '+a.t)+'/>';
+s+='<rect class="seg" x="'+(cx+2)+'" y="'+(T+ph-hl)+'" width="'+bw+'" height="'+Math.max(1,hl)+'" rx="3" style="fill:var(--red)"'+TT(k+'|Потеряно: '+a.l+' из '+a.t+' ('+fmtPct(pct(a.l,a.t))+')')+'/>';
 if(a.l>0)s+='<text x="'+(cx+2+bw/2)+'" y="'+(T+ph-hl-6)+'" class="bv bad" text-anchor="middle">'+fmtPct(pct(a.l,a.t))+'</text>';
 s+='<text x="'+cx+'" y="'+(H-12)+'" class="ax" text-anchor="middle">'+k.slice(0,2)+'</text>';
 });
-return '<svg viewBox="0 0 '+W+' '+H+'" class="chart">'+s+'</svg><div class="ch-note"><i class="dot" style="background:#2fe089"></i>обслужено <i class="dot" style="background:#ff3b5c"></i>потеряно · сверху — доля потерь</div>';
+return '<svg viewBox="0 0 '+W+' '+H+'" class="chart">'+s+'</svg><div class="ch-note"><i class="dot" style="background:var(--green)"></i>обслужено <i class="dot" style="background:var(--red)"></i>потеряно · сверху — доля потерь</div>';
 }
 function opsCards(){
 if(!D.ops.length)return emptyMini('Нет отчётов «Работа операторов» в выбранном периоде');
 return '<div class="ops-grid">'+D.ops.map(o=>{
-const col=o.util>=55?'#2fe089':o.util>=35?'#ffd166':'#ff3b5c';
+const col=o.util>=55?'var(--green)':o.util>=35?'var(--amber)':'var(--red)';
 const r=44,C=2*Math.PI*r,len=C*o.util/100;
-const gauge='<svg viewBox="0 0 110 110" class="gauge"><circle cx="55" cy="55" r="'+r+'" fill="none" stroke="rgba(122,160,255,0.12)" stroke-width="11"/><circle cx="55" cy="55" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="11" stroke-linecap="round" stroke-dasharray="'+len.toFixed(1)+' '+(C-len).toFixed(1)+'" transform="rotate(-90 55 55)"'+TT(o.name+'|Загруженность: '+o.util+'%')+'/><text x="55" y="52" class="g-val" text-anchor="middle">'+o.util+'%</text><text x="55" y="70" class="g-sub" text-anchor="middle">загрузка</text></svg>';
-const parts=[['Входящие',o.inb,'#4d7dff'],['Исходящие',o.outb,'#19c8ff'],['Разговор',o.talk,'#2fe089'],['Перерыв',o.brk,'#ffd166'],['Вне КЦ',o.out,'#5b7a9d']];
-const idle=Math.max(0,o.sys-parts.reduce((s,p)=>s+p[1],0));parts.push(['Ожидание',idle,'#22304d']);
+const gauge='<svg viewBox="0 0 110 110" class="gauge"><circle cx="55" cy="55" r="'+r+'" fill="none" style="stroke:var(--track2)" stroke-width="11"/><circle cx="55" cy="55" r="'+r+'" fill="none" style="stroke:'+col+'" stroke-width="11" stroke-linecap="round" stroke-dasharray="'+len.toFixed(1)+' '+(C-len).toFixed(1)+'" transform="rotate(-90 55 55)"'+TT(o.name+'|Загруженность: '+o.util+'%')+'/><text x="55" y="52" class="g-val" text-anchor="middle">'+o.util+'%</text><text x="55" y="70" class="g-sub" text-anchor="middle">загрузка</text></svg>';
+const parts=[['Входящие',o.inb,'var(--blue)'],['Исходящие',o.outb,'var(--cyan)'],['Разговор',o.talk,'var(--green)'],['Перерыв',o.brk,'var(--amber)'],['Вне КЦ',o.out,'var(--slate)']];
+const idle=Math.max(0,o.sys-parts.reduce((s,p)=>s+p[1],0));parts.push(['Ожидание',idle,'var(--idle)']);
 const bar='<div class="op-bar">'+parts.filter(p=>p[1]>0).map(p=>'<i style="width:'+pct(p[1],o.sys).toFixed(2)+'%;background:'+p[2]+'"'+TT(p[0]+'|'+fmtSec(p[1]))+'></i>').join('')+'</div>';
 const lg='<div class="op-lg">'+parts.filter(p=>p[1]>0).map(p=>'<span><i style="background:'+p[2]+'"></i>'+p[0]+' <b class="mono">'+fmtSec(p[1])+'</b></span>').join('')+'</div>';
 return '<div class="op-card rv"><div class="op-top">'+gauge+'<div class="op-id"><b>'+esc(o.name)+'</b><span class="mono dim">в системе '+fmtSec(o.sys)+'</span><span class="dim">'+dFull(new Date(o.day+'T12:00:00').getTime())+'</span></div></div>'+bar+lg+'</div>';

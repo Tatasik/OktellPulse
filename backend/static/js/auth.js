@@ -45,10 +45,10 @@ const isStaff=()=>{const u=me();return !!u&&(u.role==='admin'||u.role==='manager
 const isAdmin=()=>{const u=me();return !!u&&u.role==='admin';};
 const showFull=()=>typeof UNMASK_LEFT!=='undefined'&&UNMASK_LEFT>0&&isStaff()&&!S.ui.preview;
 const phoneView=p=>{const s=String(p==null||p===''?'—':p);return (window.SRV_MASKED||showFull())?s:maskPhone(s);};
-const ROLE={admin:{n:'Администратор',c:'#ffd166',ic:'shield'},manager:{n:'Руководитель',c:'#4d7dff',ic:'users'},operator:{n:'Оператор',c:'#19c8ff',ic:'user'}};
+const ROLE={admin:{n:'Администратор',c:'var(--amber)',ic:'shield'},manager:{n:'Руководитель',c:'var(--blue)',ic:'users'},operator:{n:'Оператор',c:'var(--cyan)',ic:'user'}};
 const roleBadge=r=>{const m=ROLE[r]||ROLE.operator;return '<span class="role-badge" style="--rb:'+m.c+'">'+ico(m.ic,12)+m.n+'</span>';};
 const accessChip=u=>u.active?'<span class="acc-chip ok">'+ico('check',12)+'Активен</span>':'<span class="acc-chip off">'+ico('lock',12)+'Отключён</span>';
-const AUD={login_ok:{n:'Успешный вход',c:'#2fe089'},login_fail:{n:'Ошибка входа',c:'#ff3b5c'},login_denied:{n:'Вход запрещён',c:'#ff9f2e'},logout:{n:'Выход',c:'#5b7a9d'},session_expired:{n:'Сессия истекла',c:'#ffd166'},user_create:{n:'Сотрудник создан',c:'#19c8ff'},user_update:{n:'Профиль изменён',c:'#4d7dff'},user_delete:{n:'Сотрудник удалён',c:'#ff3b5c'},access_grant:{n:'Доступ выдан',c:'#2fe089'},access_revoke:{n:'Доступ отозван',c:'#ff9f2e'},pass_reset:{n:'Пароль сброшен',c:'#8f6bff'},pass_change:{n:'Пароль изменён',c:'#8f6bff'},mask_on:{n:'Маска включена',c:'#2fe089'},mask_off:{n:'Маска снята',c:'#ff9f2e'}};
+const AUD={login_ok:{n:'Успешный вход',c:'var(--green)'},login_fail:{n:'Ошибка входа',c:'var(--red)'},login_denied:{n:'Вход запрещён',c:'var(--orange)'},logout:{n:'Выход',c:'var(--slate)'},session_expired:{n:'Сессия истекла',c:'var(--amber)'},user_create:{n:'Сотрудник создан',c:'var(--cyan)'},user_update:{n:'Профиль изменён',c:'var(--blue)'},user_delete:{n:'Сотрудник удалён',c:'var(--red)'},access_grant:{n:'Доступ выдан',c:'var(--green)'},access_revoke:{n:'Доступ отозван',c:'var(--orange)'},pass_reset:{n:'Пароль сброшен',c:'var(--violet)'},pass_change:{n:'Пароль изменён',c:'var(--violet)'},mask_on:{n:'Маска включена',c:'var(--green)'},mask_off:{n:'Маска снята',c:'var(--orange)'}};
 function allowedRoutes(){const u=me();if(!u)return[];if(u.role==='operator')return['me'];const r=['overview','detector','registry','import','team','me'];if(u.role==='admin')r.push('admin');return r;}
 /* ---------- boot splash ---------- */
 function renderBoot(){
@@ -69,6 +69,7 @@ $('#login').innerHTML=
 '<div class="lg-foot">'+ico('shield',14)+' Серверный контур: авторизация и данные — FastAPI + PostgreSQL, сессия — httpOnly-cookie (8 ч / 30 дней с «Запомнить»). Номера клиентов маскируются на сервере.</div>'+
 '</div>'+
 '<div class="lg-card-wrap"><div class="lg-card" id="lg-card">'+
+'<button class="btn-ic lg-sound theme" style="top:14px;right:56px"'+A('theme')+TT(S.ui.theme==='light'?'Светлая тема|Переключить на ночную':'Ночная тема|Переключить на светлую')+' aria-label="Тема">'+ico(S.ui.theme==='light'?'moon':'sun',18)+'</button>'+
 '<button class="btn-ic sound lg-sound'+(S.ui.sound?' on':'')+'"'+A('sound')+' aria-label="Звук">'+ico(S.ui.sound?'vol':'mute',18)+'</button>'+
 '<h1>Вход в систему</h1><p class="lg-hint">Логин и пароль выдаёт администратор. Первый администратор создаётся при инициализации БД (FIRST_ADMIN_PASSWORD).</p>'+
 '<label class="fld"><span>Логин</span><input class="inp" id="li-login" autocomplete="username" placeholder="например, admin" spellcheck="false"></label>'+
