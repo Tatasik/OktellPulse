@@ -46,6 +46,7 @@ $('#topbar').innerHTML=
 (staff?(UNMASK_LEFT>0?'<button class="btn sm danger"'+A('unmask-stop')+TT('Маска номеров|Скрыть номера раньше срока — до истечения окна')+'>'+ico('eyeOff',14)+'Номера · <b class="mono" id="unmask-left">'+fmtMMSS(UNMASK_LEFT)+'</b></button>':'<button class="btn sm"'+A('unmask-start')+TT('Маска номеров|Показать полные номера на 5 минут. Срок считает сервер, просмотр записан в журнал')+'>'+ico('eye',14)+'Номера · 5 мин</button>'):'')+
 '<button class="user-chip"'+A('profile')+TT('Профиль и сессия|Сменить пароль, посмотреть сессию, выйти')+'><span class="ava sm" style="--ah:'+hueOf(u.name)+'">'+initials(u.name)+'</span><span class="uc-txt"><b>'+esc(u.name)+'</b><i style="color:'+ROLE[u.role].c+'">'+ROLE[u.role].n+'</i></span></button>'+
 '<button class="btn-ic"'+A('logout')+TT('Выйти|Завершить сессию')+' aria-label="Выйти">'+ico('logout',18)+'</button>'+
+'<button class="btn-ic"'+A('theme')+TT(S.ui.theme==='light'?'Светлая тема|Переключить на ночную':'Ночная тема|Переключить на светлую')+' aria-label="Тема">'+ico(S.ui.theme==='light'?'moon':'sun',19)+'</button>'+
 '<button class="btn-ic sound'+(S.ui.sound?' on':'')+'"'+A('sound')+TT(S.ui.sound?'Звук включён|Нажмите, чтобы выключить':'Звук выключен|Нажмите, чтобы включить')+' aria-pressed="'+S.ui.sound+'">'+ico(S.ui.sound?'vol':'mute',19)+'</button>'+
 (staff?'<button class="btn btn-prime"'+A('import-open')+'>'+ico('upload',16)+'<span>Импорт CSV</span></button>':'')+
 '</div>';
@@ -79,7 +80,7 @@ return '<div class="kpi rv'+(o.link?' kpi-link':'')+'" style="--kc:'+o.c+'"'+(o.
 function hero(title,sub,chips){
 return '<div class="hero rv"><div class="hero-t"><h2>'+title+'</h2><p>'+sub+'</p></div><div class="hero-chips">'+(chips||'')+'</div></div>';
 }
-const chip=(txt,c)=>'<span class="h-chip" style="--hc:'+(c||'#19c8ff')+'">'+txt+'</span>';
+const chip=(txt,c)=>'<span class="h-chip" style="--hc:'+(c||'var(--cyan)')+'">'+txt+'</span>';
 function reportsInRange(){return S.reports.filter(r=>r.from<=S.ui.to&&r.to>=S.ui.from);}
 function epById(id){const t=String(id);return D.episodes.find(e=>String(e.id)===t)||ME_EPS.find(e=>String(e.id)===t);}
 function epDesc(e){
@@ -105,21 +106,21 @@ return '<div class="ep-list">'+D.episodes.slice(0,3).map(epRow).join('')+'</div>
 /* ---------- page: overview ---------- */
 function pageOverview(){
 const rr=reportsInRange();
-const chips=chip(ico('cal',13)+' '+dShort(new Date(S.ui.from+'T12:00:00').getTime())+' — '+dShort(new Date(S.ui.to+'T12:00:00').getTime()),'#19c8ff')+
-chip(ico('file',13)+' отчётов в периоде: '+rr.length,'#8f6bff')+
-(D.crit>0?chip(ico('alert',13)+' критических эпизодов: '+D.crit,'#ff3b5c'):chip(ico('check',13)+' критических нет','#2fe089'));
+const chips=chip(ico('cal',13)+' '+dShort(new Date(S.ui.from+'T12:00:00').getTime())+' — '+dShort(new Date(S.ui.to+'T12:00:00').getTime()),'var(--cyan)')+
+chip(ico('file',13)+' отчётов в периоде: '+rr.length,'var(--violet)')+
+(D.crit>0?chip(ico('alert',13)+' критических эпизодов: '+D.crit,'var(--red)'):chip(ico('check',13)+' критических нет','var(--green)'));
 let h=hero('Пульс смены','Сводка по всем загруженным отчётам Oktell за выбранный период. Данные объединяются автоматически.',chips);
 if(D.total===0&&!D.hourly.length&&!D.ops.length&&!D.status.length){
 return h+'<div class="card rv big-empty">'+ico('radar',40)+'<h3>В этом периоде пусто</h3><p>Расширьте диапазон дат или загрузите новые CSV-отчёты — дашборд оживёт сразу.</p><div class="be-btns"><button class="btn"'+A('range-full')+'>'+ico('cal',15)+'Весь период</button><button class="btn btn-prime"'+A('import-open')+'>'+ico('upload',15)+'Импорт CSV</button></div></div>';
 }
 const dayVals=D.days.map(k=>D.byDay[k].total),badVals=D.days.map(k=>D.byDay[k].bad);
 h+='<div class="kpi-grid">'+
-kpi({label:'События',val:D.total,sub:'за '+D.days.length+' дн. · '+rr.length+' отч.',ic:'phone',c:'#19c8ff',spark:spark(dayVals,'#19c8ff')})+
-kpi({label:'Успех',val:D.succ,sub:fmtPct(pct(D.succ,D.total))+' от всех событий',ic:'check',c:'#2fe089'})+
-kpi({label:'Пропуски',val:D.skip,sub:fmtPct(pct(D.skip,D.total))+' · задача уходит другому',ic:'alert',c:'#ff3b5c',spark:spark(badVals,'#ff3b5c')})+
-kpi({label:'Удаления',val:D.del,sub:fmtPct(pct(D.del,D.total))+' · задача исчезает',ic:'trash',c:'#ff9f2e'})+
-kpi({label:'Ср. реакция',text:D.avgRea.toFixed(1).replace('.',',')+' с',sub:'реакция / ожидание в очереди',ic:'timer',c:'#8f6bff'})+
-kpi({label:'Эпизоды детектора',val:D.episodes.length,sub:'критических: '+D.crit+' · нажмите для разбора',ic:'radar',c:'#ffd166',link:'detector'})+
+kpi({label:'События',val:D.total,sub:'за '+D.days.length+' дн. · '+rr.length+' отч.',ic:'phone',c:'var(--cyan)',spark:spark(dayVals,'var(--cyan)')})+
+kpi({label:'Успех',val:D.succ,sub:fmtPct(pct(D.succ,D.total))+' от всех событий',ic:'check',c:'var(--green)'})+
+kpi({label:'Пропуски',val:D.skip,sub:fmtPct(pct(D.skip,D.total))+' · задача уходит другому',ic:'alert',c:'var(--red)',spark:spark(badVals,'var(--red)')})+
+kpi({label:'Удаления',val:D.del,sub:fmtPct(pct(D.del,D.total))+' · задача исчезает',ic:'trash',c:'var(--orange)'})+
+kpi({label:'Ср. реакция',text:D.avgRea.toFixed(1).replace('.',',')+' с',sub:'реакция / ожидание в очереди',ic:'timer',c:'var(--violet)'})+
+kpi({label:'Эпизоды детектора',val:D.episodes.length,sub:'критических: '+D.crit+' · нажмите для разбора',ic:'radar',c:'var(--amber)',link:'detector'})+
 '</div>';
 h+='<div class="grid">'+
 sec(8,'Результаты по сотрудникам','users',legendHtml()+chartStacked(),'клик по легенде скрывает категорию')+
@@ -143,7 +144,7 @@ function thrSlider(k,label,min,max,step,val,unit){
 function ruleCards(){
     return '<div class="rules">'+Object.keys(RULES).map(k=>{
         const n=D.episodes.filter(e=>e.rule===k).length;
-        return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+'" style="--rc:'+(n>0?'#ff3b5c':'#2fe089')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
+        return '<div class="rule rv'+(S.settings.rules[k]?'':' off')+'" style="--rc:'+(n>0?'var(--red)':'var(--green)')+'"><div class="rule-top">'+ico(RULES[k].ic,17)+'<b>'+RULES[k].n+'</b><span class="rule-n">'+n+'</span></div><p>'+RULES[k].d+'</p><label class="sw sm"><input type="checkbox" data-ch="rule" data-r="'+k+'"'+(S.settings.rules[k]?' checked':'')+'><i></i></label></div>';
     }).join('')+'</div>';
 }
 
@@ -298,9 +299,9 @@ function updateDetector() {
 }
 
 function pageDetector() {
-    const chips = '<span id="det-chip-eps" class="h-chip" style="--hc:#ffd166">' + ico('radar', 13) + ' эпизодов: ' + (D.episodes ? D.episodes.length : 0) + '</span>' +
-                  '<span id="det-chip-crit" class="h-chip" style="--hc:#ff3b5c">' + ico('alert', 13) + ' критических: ' + (D.crit || 0) + '</span>' +
-                  '<span class="h-chip" style="--hc:#19c8ff">' + ico('cal', 13) + ' ' + dShort(new Date(S.ui.from + 'T12:00:00').getTime()) + ' — ' + dShort(new Date(S.ui.to + 'T12:00:00').getTime()) + '</span>';
+    const chips = '<span id="det-chip-eps" class="h-chip" style="--hc:var(--amber)">' + ico('radar', 13) + ' эпизодов: ' + (D.episodes ? D.episodes.length : 0) + '</span>' +
+                  '<span id="det-chip-crit" class="h-chip" style="--hc:var(--red)">' + ico('alert', 13) + ' критических: ' + (D.crit || 0) + '</span>' +
+                  '<span class="h-chip" style="--hc:var(--cyan)">' + ico('cal', 13) + ' ' + dShort(new Date(S.ui.from + 'T12:00:00').getTime()) + ' — ' + dShort(new Date(S.ui.to + 'T12:00:00').getTime()) + '</span>';
     let h = hero('Детектор аномалий', 'Поиск паттернов, которые отличают случайный сбой от намеренного сброса задач. Эпизоды строятся по объединённым данным всех отчётов.', chips);
     h += '<div class="grid det-grid"><div class="span-8 det-left">' + ruleCards() +
         '<section class="card rv"><header class="card-h">' + ico('alert', 16) + '<h3>Эпизоды</h3><span class="card-hint">сортировка по серьёзности</span></header><div class="card-b" id="ep-list">' +
@@ -380,7 +381,7 @@ async function openEpisode(id) {
         const sv = SEV[e.sev] || SEV.critical;
         const body = '<div class="ep-dr-top" style="--sc:' + sv.c + '"><span class="sev-chip big" style="--sc:' + sv.c + '">' + sv.n + '</span><span class="ep-rule">' + ico(RULES[e.rule].ic, 14) + RULES[e.rule].n + '</span></div>' +
             '<h4 class="dr-emp">' + esc(e.emp) + '</h4><div class="dr-sub">' + dFull(e.start) + ' · <b class="mono">' + tHM(e.start) + '–' + tHM(e.end) + '</b> · ' + esc(epDesc(e)) + '</div>' +
-            '<div class="stat-chips"><span class="stat-chip" style="--sc:#ff3b5c"><b>' + e.count + '</b>событий</span><span class="stat-chip" style="--sc:#ff3b5c"><b>' + e.skip + '</b>пропусков</span><span class="stat-chip" style="--sc:#ff9f2e"><b>' + e.del + '</b>удалений</span><span class="stat-chip" style="--sc:#8f6bff"><b>' + (e.avg || 0).toFixed(1).replace('.', ',') + ' с</b>ср. реакция</span></div>' +
+            '<div class="stat-chips"><span class="stat-chip" style="--sc:var(--red)"><b>' + e.count + '</b>событий</span><span class="stat-chip" style="--sc:var(--red)"><b>' + e.skip + '</b>пропусков</span><span class="stat-chip" style="--sc:var(--orange)"><b>' + e.del + '</b>удалений</span><span class="stat-chip" style="--sc:var(--violet)"><b>' + (e.avg || 0).toFixed(1).replace('.', ',') + ' с</b>ср. реакция</span></div>' +
             '<div class="src-chips"><span class="mini-chip">' + ico('phone', 12) + ' исходящие: ' + (e.srcOut || 0) + '</span><span class="mini-chip">' + ico('alert', 12) + ' пропущенные: ' + (e.srcMis || 0) + '</span>' + (e.projs || []).map(p => '<span class="mini-chip">' + esc(p) + '</span>').join('') + '</div>' +
             '<div class="dr-sec-t">Хронология окна</div>' + epTimeline(e) +
             '<div class="dr-sec-t">События эпизода</div>' + epEventsTable(e);
@@ -450,9 +451,9 @@ const emps=S.users.map(e=>e.name);
 const projs={};S.calls.forEach(c=>projs[c.proj]=1);
 const base=regBase();const counts={};base.forEach(c=>counts[c.res]=(counts[c.res]||0)+1);
 const rep=f.report?S.reports.find(r=>r.id===f.report):null;
-let chips=chip(ico('rows',13)+' записей: '+fmtInt(S.calls.length),'#19c8ff');
-if(f.day)chips+='<span class="h-chip filter-chip" style="--hc:#8f6bff">'+ico('cal',13)+' день: '+dShort(new Date(f.day+'T12:00:00').getTime())+'<button'+A('reg-clear-day')+' aria-label="Снять">'+ico('x',11)+'</button></span>';
-if(rep)chips+='<span class="h-chip filter-chip" style="--hc:#ffd166">'+ico('file',13)+' '+esc(rep.name.length>26?rep.name.slice(0,26)+'…':rep.name)+'<button'+A('reg-clear-report')+' aria-label="Снять">'+ico('x',11)+'</button></span>';
+let chips=chip(ico('rows',13)+' записей: '+fmtInt(S.calls.length),'var(--cyan)');
+if(f.day)chips+='<span class="h-chip filter-chip" style="--hc:var(--violet)">'+ico('cal',13)+' день: '+dShort(new Date(f.day+'T12:00:00').getTime())+'<button'+A('reg-clear-day')+' aria-label="Снять">'+ico('x',11)+'</button></span>';
+if(rep)chips+='<span class="h-chip filter-chip" style="--hc:var(--amber)">'+ico('file',13)+' '+esc(rep.name.length>26?rep.name.slice(0,26)+'…':rep.name)+'<button'+A('reg-clear-report')+' aria-label="Снять">'+ico('x',11)+'</button></span>';
 let h=hero('Реестр событий','Каждая строка — звонок или задача из отчётов. Номера замаскированы по умолчанию; руководитель может снять маску переключателем сверху.',chips);
 h+='<section class="card rv"><div class="card-b reg-tools">'+
 '<div class="reg-row1"><div class="search">'+ico('search',16)+'<input class="inp" id="reg-q" data-inp="reg-q" placeholder="Поиск: сотрудник, проект, задача… · номер (6+ цифр) + Enter — вся база · ( / )" value="'+ea(f.q)+'"></div>'+
@@ -506,7 +507,7 @@ const FORMATS=[
 {t:'status',sig:'Дата;Время;Оператор;Статус;Время в прошлом статусе',sample:'24.11.2026;09:59:47;Семёнов Виктор;Вошел в КЦ;Меньше минуты'}
 ];
 function pageImport(){
-let h=hero('Импорт и отчёты','Перетащите CSV из Oktell — тип определится по заголовкам, детектор пересчитается на сервере. Новые сотрудники из файлов появятся в справочнике «Сотрудники»; учётные записи и пароли создаются в админ-панели.',chip(ico('file',13)+' отчётов: '+S.reports.length,'#8f6bff')+chip(ico('db',13)+' событий: '+fmtInt(S.calls.length),'#19c8ff'));
+let h=hero('Импорт и отчёты','Перетащите CSV из Oktell — тип определится по заголовкам, детектор пересчитается на сервере. Новые сотрудники из файлов появятся в справочнике «Сотрудники»; учётные записи и пароли создаются в админ-панели.',chip(ico('file',13)+' отчётов: '+S.reports.length,'var(--violet)')+chip(ico('db',13)+' событий: '+fmtInt(S.calls.length),'var(--cyan)'));
 h+='<div class="grid">'+
 '<section class="card span-7 rv"><div class="card-b"><div class="dropzone" id="dropzone">'+ico('upload',34)+'<b>Перетащите CSV сюда</b><span>или нажмите — можно выбрать сразу несколько файлов</span><button class="btn btn-prime"'+A('import-open')+'>'+ico('file',15)+'Выбрать файлы</button><em>Кодировка UTF-8 / Windows-1251 · разделитель «;» или «,»</em></div></div></section>'+
 '<section class="card span-5 rv"><header class="card-h">'+ico('db',16)+'<h3>Хранилище</h3></header><div class="card-b"><div class="store-row"><span>База данных</span><b class="mono">PostgreSQL на сервере</b></div><div class="store-grid"><span>Отчёты<b>'+S.reports.length+'</b></span><span>События<b>'+fmtInt(S.calls.length)+'</b></span><span>Сотрудники<b>'+S.users.length+'</b></span><span>Виды<b>'+S.views.length+'</b></span></div><p class="thr-note">Данные общие для всех пользователей и хранятся на сервере. Отчёты удаляются по одному в истории загрузок — записи и эпизоды детектора пересчитываются автоматически.</p></div></section>'+
@@ -544,10 +545,10 @@ days.forEach((k,i)=>{
 const d=byDay[k],x=L+band*i+(band-bw)/2;
 const ht=ph*d.t/max,hb=ph*d.b/max;
 s+='<rect class="seg" x="'+x.toFixed(1)+'" y="'+(T+ph-ht).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1,ht).toFixed(1)+'" rx="3" fill="rgba(25,200,255,0.35)"'+TT(dFull(new Date(k+'T12:00:00').getTime())+'|Всего: '+d.t+' · сбросы: '+d.b)+'/>';
-if(d.b>0)s+='<rect class="seg" x="'+x.toFixed(1)+'" y="'+(T+ph-hb).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1,hb).toFixed(1)+'" rx="3" fill="#ff3b5c"'+TT(dFull(new Date(k+'T12:00:00').getTime())+'|Сбросы: '+d.b+' из '+d.t)+'/>';
+if(d.b>0)s+='<rect class="seg" x="'+x.toFixed(1)+'" y="'+(T+ph-hb).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(1,hb).toFixed(1)+'" rx="3" style="fill:var(--red)"'+TT(dFull(new Date(k+'T12:00:00').getTime())+'|Сбросы: '+d.b+' из '+d.t)+'/>';
 s+='<text x="'+(x+bw/2)+'" y="'+(H-12)+'" class="ax" text-anchor="middle">'+dShort(new Date(k+'T12:00:00').getTime())+'</text>';
 });
-return '<svg viewBox="0 0 '+W+' '+H+'" class="chart">'+s+'</svg><div class="ch-note"><i class="dot" style="background:rgba(25,200,255,0.6)"></i>все события <i class="dot" style="background:#ff3b5c"></i>сбросы</div>';
+return '<svg viewBox="0 0 '+W+' '+H+'" class="chart">'+s+'</svg><div class="ch-note"><i class="dot" style="background:rgba(25,200,255,0.6)"></i>все события <i class="dot" style="background:var(--red)"></i>сбросы</div>';
 }
 function pageMe(){
 const name=meName();
@@ -556,15 +557,15 @@ ME_EPS=(D.episodes||[]).filter(e=>e.emp===name);
 const bad=arr.filter(c=>isBad(c.res)).length,succ=arr.filter(c=>c.res===RES.U).length,del=arr.filter(c=>c.res===RES.D).length;
 const avg=arr.length?arr.reduce((s,c)=>s+c.rea,0)/arr.length:0;
 const teamBad=pct(D.bad,D.total),myBad=pct(bad,arr.length);
-let h=hero('Здравствуйте, '+esc(name.split(' ')[1]||name),'Личный кабинет: показатели за период. Номера клиентов защищены маской — полные номера доступны только руководству.',chip(ico('cal',13)+' '+dShort(new Date(S.ui.from+'T12:00:00').getTime())+' — '+dShort(new Date(S.ui.to+'T12:00:00').getTime()),'#19c8ff')+chip(ico('shield',13)+' доступ: '+esc(ROLE[(me()||{role:'operator'}).role].n.toLowerCase()),'#2fe089'));
+let h=hero('Здравствуйте, '+esc(name.split(' ')[1]||name),'Личный кабинет: показатели за период. Номера клиентов защищены маской — полные номера доступны только руководству.',chip(ico('cal',13)+' '+dShort(new Date(S.ui.from+'T12:00:00').getTime())+' — '+dShort(new Date(S.ui.to+'T12:00:00').getTime()),'var(--cyan)')+chip(ico('shield',13)+' доступ: '+esc(ROLE[(me()||{role:'operator'}).role].n.toLowerCase()),'var(--green)'));
 if(!arr.length)return h+'<div class="card rv big-empty">'+ico('user',40)+'<h3>Событий за период нет</h3><p>Попробуйте расширить период сверху — возможно, в эти дни событий не было.</p><div class="be-btns"><button class="btn"'+A('range-full')+'>'+ico('cal',15)+'Весь период</button></div></div>';
 h+='<div class="kpi-grid">'+
-kpi({label:'Мои события',val:arr.length,sub:'звонки и задачи',ic:'phone',c:'#19c8ff'})+
-kpi({label:'Успех',val:succ,sub:fmtPct(pct(succ,arr.length))+' моих событий',ic:'check',c:'#2fe089'})+
-kpi({label:'Сбросы',val:bad,sub:'пропуски: '+(bad-del)+' · удаления: '+del,ic:'alert',c:'#ff3b5c'})+
-kpi({label:'Ср. реакция',text:avg.toFixed(1).replace('.',',')+' с',sub:'реакция / ожидание',ic:'timer',c:'#8f6bff'})+
+kpi({label:'Мои события',val:arr.length,sub:'звонки и задачи',ic:'phone',c:'var(--cyan)'})+
+kpi({label:'Успех',val:succ,sub:fmtPct(pct(succ,arr.length))+' моих событий',ic:'check',c:'var(--green)'})+
+kpi({label:'Сбросы',val:bad,sub:'пропуски: '+(bad-del)+' · удаления: '+del,ic:'alert',c:'var(--red)'})+
+kpi({label:'Ср. реакция',text:avg.toFixed(1).replace('.',',')+' с',sub:'реакция / ожидание',ic:'timer',c:'var(--violet)'})+
 '</div>';
-const cmp='<div class="cmp"><div class="cmp-row"><span>Вы</span><div class="cmp-track"><i style="width:'+clamp(myBad,1,100).toFixed(1)+'%;background:'+(myBad>teamBad?'#ff3b5c':'#2fe089')+'"></i></div><b class="mono">'+fmtPct(myBad)+'</b></div><div class="cmp-row"><span>Команда</span><div class="cmp-track"><i style="width:'+clamp(teamBad,1,100).toFixed(1)+'%;background:#4d7dff"></i></div><b class="mono">'+fmtPct(teamBad)+'</b></div><p class="thr-note">Доля сброшенных задач. '+(myBad>teamBad?'Выше среднего по команде — есть о чём поговорить с руководителем.':'Не выше среднего по команде — так держать.')+'</p></div>';
+const cmp='<div class="cmp"><div class="cmp-row"><span>Вы</span><div class="cmp-track"><i style="width:'+clamp(myBad,1,100).toFixed(1)+'%;background:'+(myBad>teamBad?'var(--red)':'var(--green)')+'"></i></div><b class="mono">'+fmtPct(myBad)+'</b></div><div class="cmp-row"><span>Команда</span><div class="cmp-track"><i style="width:'+clamp(teamBad,1,100).toFixed(1)+'%;background:var(--blue)"></i></div><b class="mono">'+fmtPct(teamBad)+'</b></div><p class="thr-note">Доля сброшенных задач. '+(myBad>teamBad?'Выше среднего по команде — есть о чём поговорить с руководителем.':'Не выше среднего по команде — так держать.')+'</p></div>';
 const resCounts={};arr.forEach(c=>resCounts[c.res]=(resCounts[c.res]||0)+1);
 const resBars='<div class="pbars">'+RORDER.filter(r=>resCounts[r]).map(r=>'<div class="pbar-row"><span class="pb-name">'+esc(r)+'</span><span class="pb-track"><i class="pb-fill" style="width:'+pct(resCounts[r],arr.length).toFixed(1)+'%;background:'+RMETA[r].c+'"></i></span><span class="pb-val mono">'+resCounts[r]+'</span></div>').join('')+'</div>';
 h+='<div class="grid">'+

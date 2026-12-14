@@ -131,7 +131,7 @@ const isAgg=type==='hourly'||type==='ops';
 body='<div class="fmt-top" style="--fc:'+rt.c+';margin-bottom:12px">'+ico(rt.ic,18)+'<b>'+rt.n+'</b><span class="mini-chip">распознан автоматически</span></div>'+
 (dupExact?'<div class="empty-mini warn">'+ico('alert',18)+'<span>Этот файл уже импортирован — содержимое совпадает полностью. Удалите прежний отчёт в истории загрузок, чтобы загрузить его заново.</span></div>':'')+
 (dupSoft?'<div class="empty-mini warn">'+ico('alert',18)+'<span>Похоже, этот отчёт уже загружен (имя и число строк совпадают). Повторный импорт удвоит данные.</span></div>':'')+
-'<div class="stat-chips"><span class="stat-chip" style="--sc:#19c8ff"><b>'+built.recs.length+'</b>записей</span>'+(built.skipped?'<span class="stat-chip" style="--sc:#ffd166"><b>'+built.skipped+'</b>пропущено</span>':'')+'<span class="stat-chip" style="--sc:#8f6bff"><b id="imp-period">'+(built.from?dShort(new Date(built.from+'T12:00:00').getTime())+'–'+dShort(new Date(built.to+'T12:00:00').getTime()):'—')+'</b>период</span></div>'+
+'<div class="stat-chips"><span class="stat-chip" style="--sc:var(--cyan)"><b>'+built.recs.length+'</b>записей</span>'+(built.skipped?'<span class="stat-chip" style="--sc:var(--amber)"><b>'+built.skipped+'</b>пропущено</span>':'')+'<span class="stat-chip" style="--sc:var(--violet)"><b id="imp-period">'+(built.from?dShort(new Date(built.from+'T12:00:00').getTime())+'–'+dShort(new Date(built.to+'T12:00:00').getTime()):'—')+'</b>период</span></div>'+
 (isAgg?'<label class="fld"><span>Дата отчёта (в файле нет дат)</span><input class="inp" type="date" data-ch="imp-day" value="'+day+'"></label>':'')+
 (built.emps.length?'<div class="dr-sec-t">Сотрудники в файле</div><div class="src-chips">'+built.emps.map(n=>'<span class="mini-chip">'+esc(n)+'</span>').join('')+'</div>':'')+
 '<div class="dr-sec-t">Превью · первые строки</div><div class="tbl-wrap slim"><table class="tbl"><thead><tr>'+parsed.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -203,6 +203,11 @@ const ACT={
 'menu':()=>{document.body.classList.toggle('nav-open');$('#scrim').classList.toggle('show',document.body.classList.contains('nav-open'));},
 'drawer-close':()=>closeDrawer(),
 'sound':()=>{S.ui.sound=!S.ui.sound;save();if(SESS)renderShell();else{const b=$('#login .sound');if(b){b.classList.toggle('on',S.ui.sound);b.innerHTML=ico(S.ui.sound?'vol':'mute',18);}}if(S.ui.sound)snd('ok');toast(S.ui.sound?'Звук включён':'Звук выключен','info');},
+'theme':()=>{S.ui.theme=S.ui.theme==='light'?'night':'light';save();applyTheme();snd('click');
+const ttip=()=>S.ui.theme==='light'?'Светлая тема|Переключить на ночную':'Ночная тема|Переключить на светлую';
+const b=$('#topbar [data-action="theme"]');if(b){b.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',19);b.setAttribute('data-tt',ttip());}
+const lb=$('#login [data-action="theme"]');if(lb){lb.innerHTML=ico(S.ui.theme==='light'?'moon':'sun',18);lb.setAttribute('data-tt',ttip());}
+toast(S.ui.theme==='light'?'Светлая тема':'Ночная тема','info');},
 'import-open':()=>{if(!isStaff()){toast('Импорт доступен руководителю и администратору','warn');return;}$('#file').value='';$('#file').click();},
 'range-full':()=>applyPreset('all'),
 'legend':el=>{const r=el.getAttribute('data-r');const i=S.ui.hidden.indexOf(r);if(i>=0)S.ui.hidden.splice(i,1);else S.ui.hidden.push(r);snd('click');commit();},
@@ -376,6 +381,8 @@ S.ui.adminTab=S.ui.adminTab||'staff';
 S.ui.auditFilter=S.ui.auditFilter||'all';
 S.ui.preview=null;
 S.ui.unmask=!!S.ui.unmask;
+S.ui.theme=S.ui.theme==='light'?'light':'night';
+applyTheme();
 loadLock();
 renderBoot();
 checkAuth();
