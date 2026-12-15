@@ -1,7 +1,7 @@
 /* Oktell Pulse · pages: оболочка, рендер, обзор, детектор, реестр, импорт, кабинет */
 "use strict";
 /* ---------- shell ---------- */
-const NAV=[['overview','grid','Обзор'],['detector','radar','Детектор'],['registry','rows','Реестр событий'],['import','upload','Импорт и отчёты'],['team','users','Сотрудники']];
+const NAV=[['overview','grid','Обзор'],['detector','radar','Детектор'],['registry','rows','Реестр событий'],['import','upload','Импорт и отчёты'],['team','users','Сотрудники'],['me','user','Мой кабинет']];
 const TITLES={overview:'Обзор смены',detector:'Детектор аномалий',registry:'Реестр событий',import:'Импорт и отчёты',team:'Сотрудники',admin:'Персонал и доступ',me:'Мой кабинет'};
 function renderShell(){
 const u=me();if(!u)return;
