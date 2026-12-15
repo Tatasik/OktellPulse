@@ -26,11 +26,11 @@ html{scroll-behavior:smooth}
 body{background:var(--bg0);color:var(--tx);font-family:var(--fb);font-size:14.5px;line-height:1.5;min-height:100vh;overflow-x:hidden}
 body.lock{overflow:hidden}
 ::selection{background:rgba(25,200,255,.3)}
-*{scrollbar-width:thin;scrollbar-color:#1fb9e8 #0a101f}
+*{scrollbar-width:thin;scrollbar-color:var(--cyan) var(--bg1)}
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:#0a101f}
-::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#19c8ff,#0e7fa8);border-radius:8px;border:2px solid #0a101f}
-::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#4fd8ff,#19c8ff)}
+::-webkit-scrollbar-track{background:var(--bg1)}
+::-webkit-scrollbar-thumb{background:var(--grad);border-radius:8px;border:2px solid var(--bg1)}
+::-webkit-scrollbar-thumb:hover{filter:brightness(1.15)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
 button{font-family:inherit;color:inherit;background:none;border:none;cursor:pointer}
 input,select{font-family:inherit;color:inherit}
@@ -599,12 +599,9 @@ color-scheme:light;
 --sh:0 14px 40px -24px rgba(23,43,84,.3);
 }
 :root[data-theme="light"] #bg .aur{opacity:.26}
-:root[data-theme="light"] *{scrollbar-color:#0a7ba8 #dce5f1}
-:root[data-theme="light"] ::-webkit-scrollbar-track{background:#dce5f1}
-:root[data-theme="light"] ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#0789be,#0a6f9c);border-color:#dce5f1}
-:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#0a9fd6,#0789be)}
-:root[data-theme="light"] .hero-t h2{background:linear-gradient(100deg,#16233c 30%,#0789be 75%,#0a9478)}
-:root[data-theme="light"] .lg-title{background:linear-gradient(100deg,#16233c 25%,#0789be 70%,#0a9478)}
+:root[data-theme="light"] .hero-t h2{background-image:linear-gradient(100deg,#16233c 30%,#0789be 75%,#0a9478)}
+:root[data-theme="light"] .lg-title{background-image:linear-gradient(100deg,#16233c 25%,#0789be 70%,#0a9478)}
+:root[data-theme="light"] .sw i{background:#dce5f1}
 :root[data-theme="light"] .sw input:checked+i{background:linear-gradient(90deg,#0789be,#0a9478)}
 :root[data-theme="light"] input[type=range]{background:linear-gradient(90deg,#0789be,#c9d6ea)}
 :root[data-theme="light"] .ecg-base{stroke:rgba(7,137,190,.2)}
