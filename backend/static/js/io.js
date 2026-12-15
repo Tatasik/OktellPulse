@@ -338,13 +338,18 @@ if(el&&INP[el.getAttribute('data-inp')])INP[el.getAttribute('data-inp')](el);
 });
 document.addEventListener('keydown',e=>{
 if(e.key==='Escape'){closeDrawer();document.body.classList.remove('nav-open');$('#scrim').classList.remove('show');}
-if(e.key==='Enter'&&e.target&&(e.target.id==='li-login'||e.target.id==='li-pass')){e.preventDefault();doLogin();}
+
 if(e.key==='Enter'&&e.target&&e.target.id==='view-name')ACT['view-save']();
 if(e.key==='Enter'&&e.target&&e.target.id==='reg-q'&&isPhoneQuery(e.target.value)){e.preventDefault();snd('click');srvPhoneSearch(e.target.value);}
 if(e.key==='/'&&SESS&&S.ui.route==='registry'&&!$('#drawer').classList.contains('open')){
 const tag=(e.target.tagName||'').toLowerCase();
 if(tag!=='input'&&tag!=='select'&&tag!=='textarea'){e.preventDefault();const i=$('#reg-q');if(i)i.focus();}
 }
+});
+document.addEventListener('submit',e=>{
+const f=e.target;
+if(f.id==='li-form'){e.preventDefault();doLogin();}
+else if(f.id==='pf-form'){e.preventDefault();pfSave();}
 });
 $('#scrim').addEventListener('click',()=>{closeDrawer();document.body.classList.remove('nav-open');$('#scrim').classList.remove('show');});
 window.addEventListener('dragover',e=>e.preventDefault());

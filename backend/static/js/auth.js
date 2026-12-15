@@ -72,11 +72,11 @@ $('#login').innerHTML=
 '<button class="btn-ic lg-sound theme" style="top:14px;right:56px"'+A('theme')+TT(S.ui.theme==='light'?'Светлая тема|Переключить на ночную':'Ночная тема|Переключить на светлую')+' aria-label="Тема">'+ico(S.ui.theme==='light'?'moon':'sun',18)+'</button>'+
 '<button class="btn-ic sound lg-sound'+(S.ui.sound?' on':'')+'"'+A('sound')+' aria-label="Звук">'+ico(S.ui.sound?'vol':'mute',18)+'</button>'+
 '<h1>Вход в систему</h1><p class="lg-hint">Логин и пароль выдаёт администратор. Первый администратор создаётся при инициализации БД (FIRST_ADMIN_PASSWORD).</p>'+
-'<label class="fld"><span>Логин</span><input class="inp" id="li-login" autocomplete="username" placeholder="например, admin" spellcheck="false"></label>'+
-'<label class="fld"><span>Пароль</span><span class="pw-wrap"><input class="inp" id="li-pass" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye"'+A('li-eye')+' aria-label="Показать пароль">'+ico('eye',16)+'</button></span></label>'+
-'<div class="lg-row"><label class="ck-line"><input type="checkbox" id="li-rem" checked><i></i>Запомнить меня на 30 дней</label><button class="lg-link"'+A('auth-scheme')+'>Как это работает на сервере '+ico('chevR',12)+'</button></div>'+
+'<form id="li-form" novalidate><label class="fld"><span>Логин</span><input class="inp" id="li-login" autocomplete="username" placeholder="например, admin" spellcheck="false"></label>'+
+'<label class="fld"><span>Пароль</span><span class="pw-wrap"><input class="inp" id="li-pass" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye" type="button"'+A('li-eye')+' aria-label="Показать пароль">'+ico('eye',16)+'</button></span></label>'+
+'<div class="lg-row"><label class="ck-line"><input type="checkbox" id="li-rem" checked><i></i>Запомнить меня на 30 дней</label><button class="lg-link" type="button"'+A('auth-scheme')+'>Как это работает на сервере '+ico('chevR',12)+'</button></div>'+
 '<div class="lg-err" id="li-err" hidden></div>'+
-'<button class="btn btn-prime lg-go" id="li-btn"'+A('li-go')+'>'+ico('lock',16)+'Войти</button>'+
+'<button class="btn btn-prime lg-go" id="li-btn" type="submit">'+ico('lock',16)+'Войти</button></form>'+
 '</div></div>';
 $('#login').classList.add('show');
 if(loginTimer)clearInterval(loginTimer);
@@ -167,10 +167,10 @@ const body='<div class="pf-top"><span class="ava big" style="--ah:'+hueOf(u.name
 '<div class="sess-row"><span>Срок действия</span><b>На сервере: 8 ч · 30 дней с «Запомнить»</b></div>'+
 '<div class="sess-row"><span>Маска номеров</span><b>'+(isStaff()?(showFull()?'Снята — номера открыты ещё '+fmtMMSS(UNMASK_LEFT):'Включена — номера скрыты'):'Всегда включена')+'</b></div></div>'+
 '<div class="dr-sec-t">Сменить пароль</div>'+
-'<div class="form"><label class="fld"><span>Текущий пароль</span><input class="inp" type="password" id="pf-old" autocomplete="current-password"></label>'+
+'<form class="form" id="pf-form" novalidate><label class="fld"><span>Текущий пароль</span><input class="inp" type="password" id="pf-old" autocomplete="current-password"></label>'+
 '<div class="fld-2"><label class="fld"><span>Новый пароль</span><input class="inp" type="password" id="pf-new" autocomplete="new-password"></label>'+
 '<label class="fld"><span>Повторите</span><input class="inp" type="password" id="pf-2" autocomplete="new-password"></label></div>'+
-'<p class="thr-note">Минимум 8 символов. Пароль хешируется на сервере (Argon2id); остальные ваши сессии будут завершены.</p></div>';
+'<p class="thr-note">Минимум 8 символов. Пароль хешируется на сервере (Argon2id); остальные ваши сессии будут завершены.</p></form>';
 openDrawer('Профиль и сессия',body,'<button class="btn danger"'+A('logout')+'>'+ico('logout',15)+'Выйти</button><span class="flex1"></span><button class="btn"'+A('drawer-close')+'>Закрыть</button><button class="btn btn-prime" id="pf-btn"'+A('pf-save')+'>'+ico('key',15)+'Сменить пароль</button>');
 }
 async function pfSave(){
