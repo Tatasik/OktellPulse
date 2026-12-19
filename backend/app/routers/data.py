@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from .. import db
 from .. import detector as det
 from .. import phone_crypto as pc
-from ..csv_import import TZ
+from ..config import TZ, TZ_NAME
 from ..deps import require_roles, require_user
 
 router = APIRouter(prefix="/api/v1", tags=["data"])
@@ -135,12 +135,6 @@ def _full_unmask(user, unmask: int) -> bool:
     return bool(unmask) and _unmask_left(user) > 0
 
 # ---------- Общие константы и утилиты для других роутеров ----------
-import os
-from zoneinfo import ZoneInfo
-
-TZ_NAME = os.getenv("TZ", "Europe/Moscow")
-TZ = ZoneInfo(TZ_NAME)
-
 BOUNDS_SQL = """
 SELECT min(d) AS min_day, max(d) AS max_day FROM (
     SELECT (event_ts AT TIME ZONE $1)::date AS d FROM calls
