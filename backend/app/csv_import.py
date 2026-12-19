@@ -8,13 +8,11 @@ from __future__ import annotations
 
 import csv
 import io
-import os
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-TZ = ZoneInfo(os.getenv("TZ", "Europe/Moscow"))
+from .config import TZ
 MAX_ROWS = 200_000
 MAX_FIELD = 4096
 MAX_KEPT = 200

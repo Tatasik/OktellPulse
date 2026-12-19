@@ -7,12 +7,9 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import date
-from zoneinfo import ZoneInfo
 
-TZ_NAME = os.getenv("TZ", "Europe/Moscow")
-TZ = ZoneInfo(TZ_NAME)
+from .config import TZ, TZ_NAME
 
 RES_MISS = "Пропуск оператором"
 RES_DEL = "Удален оператором"

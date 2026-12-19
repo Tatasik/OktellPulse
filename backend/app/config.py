@@ -1,5 +1,6 @@
 """Конфигурация приложения — только из переменных окружения (.env / docker-compose)."""
 import os
+from zoneinfo import ZoneInfo
 
 
 def _int(name: str, default: int) -> int:
@@ -7,6 +8,12 @@ def _int(name: str, default: int) -> int:
         return int(os.getenv(name, default))
     except (TypeError, ValueError):
         return default
+
+
+# Единый источник часового пояса проекта: TZ_NAME — строка для SQL-параметров
+# (AT TIME ZONE $1), TZ — объект ZoneInfo для Python. Переопределяется через .env.
+TZ_NAME = os.getenv("TZ", "Europe/Moscow")
+TZ = ZoneInfo(TZ_NAME)
 
 
 # Поддерживаем и postgresql:// и postgresql+asyncpg:// — приводим к виду для asyncpg
